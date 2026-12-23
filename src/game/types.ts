@@ -40,6 +40,7 @@ export interface PlayerTitleSpec {
   source: string;
   unlockLevel?: number;
   code?: string;
+  codeHash?: string;
 }
 
 export const PLAYER_TITLES: ReadonlyArray<PlayerTitleSpec> = [
@@ -85,8 +86,8 @@ export const PLAYER_TITLES: ReadonlyArray<PlayerTitleSpec> = [
     colorHex: '#fde047',
     bgHex: 'rgba(113,63,18,0.85)',
     borderHex: 'rgba(250,204,21,0.9)',
-    source: 'Code: OWNER-APEX',
-    code: 'OWNER-APEX',
+    source: 'Private',
+    codeHash: '78930f0f-016fb436',
   },
   {
     id: 'developer',
@@ -94,8 +95,8 @@ export const PLAYER_TITLES: ReadonlyArray<PlayerTitleSpec> = [
     colorHex: '#67e8f9',
     bgHex: 'rgba(22,78,99,0.85)',
     borderHex: 'rgba(34,211,238,0.9)',
-    source: 'Code: DEV-APEX',
-    code: 'DEV-APEX',
+    source: 'Private',
+    codeHash: '56eb6587-444082af',
   },
   {
     id: 'drift-king',
@@ -139,10 +140,28 @@ export function getPlayerTitle(id: PlayerTitleId): PlayerTitleSpec {
   return PLAYER_TITLES.find((t) => t.id === id) ?? PLAYER_TITLES[0];
 }
 
+function hashTitleCode(s: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= c + i * 17;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, '0')}-${h2.toString(16).padStart(8, '0')}`;
+}
+
 export function findTitleByCode(rawCode: string): PlayerTitleSpec | null {
   const norm = rawCode.trim().toUpperCase();
   if (!norm) return null;
-  return PLAYER_TITLES.find((t) => t.code && t.code === norm) ?? null;
+  const hashed = hashTitleCode(norm);
+  return (
+    PLAYER_TITLES.find(
+      (t) => (t.code && t.code === norm) || (t.codeHash && t.codeHash === hashed),
+    ) ?? null
+  );
 }
 
 export interface DrivingSettings {

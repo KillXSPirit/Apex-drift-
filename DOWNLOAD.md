@@ -1,42 +1,25 @@
-# Download Apex Drift
+# How to Get Apex Drift on Your Phone or iPad
 
-Apex Drift installs straight to your phone, iPad, or computer as a fullscreen offline app — no app store needed.
+You only have to do this **one time**:
 
-## Option 1: Install Direct to Your Device (Easiest)
+1. Open your repo on GitHub.
+2. Tap **Settings** → **Pages**.
+3. Under **Source**, choose **GitHub Actions**.
+4. Tap **Actions** at the top of GitHub and wait about **1 minute** for the green checkmark on **Deploy Apex Drift**.
+5. Tap the link inside it (like `https://YOURNAME.github.io/REPONAME/`) to open **Apex Drift**!
 
-First, turn on GitHub Pages once (if you haven't yet):
+## Put the App Icon on Your Home Screen
 
-1. Open your repo on GitHub and go to **Settings → Pages**.
-2. Under **Build and deployment → Source**, pick **GitHub Actions**.
-3. Wait about 1 minute for the **Deploy Installable App to GitHub Pages** action to finish.
-4. Open your live link: `https://<your-username>.github.io/<repo-name>/`
+- **iPhone / iPad (Safari)**: Tap **Share** (square with arrow) → **Add to Home Screen** → **Add**.
+- **Android (Chrome)**: Tap **Install App** inside the game (or **⋮ → Install app**).
+- **Computer**: Click the **Install** icon in the right side of the browser address bar.
 
-Then install it as an app:
+## Want the Zip File Instead?
 
-- **iPhone / iPad (Safari)**: Tap the **Share** button → **Add to Home Screen** → **Add**.
-- **Android (Chrome)**: Tap the **Install App** button in the top bar (or **⋮ → Install app**).
-- **Computer (Chrome / Edge)**: Click the **Install** icon in the right side of the address bar.
+Inside **Actions → Deploy Apex Drift** (after the green checkmark), scroll to **Artifacts** and tap **`apex-drift-app-zip`** to download the ready-to-use built game files.
 
-## Option 2: Download the Project Files (.zip)
+## 120 FPS Tip for iPad Pro Safari
 
-1. Click the green **`<> Code`** button at the top of your GitHub repository page.
-2. Click **Download ZIP** and unzip it.
-3. Inside the folder, run:
-
-```bash
-npm install
-npm run dev
-```
-
-To build the standalone app files into `dist/`:
-
-```bash
-npm run build
-```
-
-## iPad Pro 120 FPS Tip
-
-To unlock true 120 Hz in Safari on iPad Pro:
 1. Turn off **Low Power Mode**.
 2. Go to **Settings → Apps → Safari → Advanced → Feature Flags**.
 3. Turn off **Prefer Page Rendering Updates near 60fps**.

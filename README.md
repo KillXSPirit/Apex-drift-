@@ -2,6 +2,8 @@
 
 A vibrant low-poly 3D arcade drifting game built with React, Three.js, Vite, and Tailwind CSS — tuned for smooth 60/120 FPS touch play on iPad Pro, phones, and desktop as an installable Progressive Web App (PWA).
 
+**Want to install it right now? Open [`DOWNLOAD.md`](./DOWNLOAD.md).**
+
 ## Direct Install from GitHub (2 Minutes)
 
 This repository includes an automatic GitHub Pages workflow (`.github/workflows/deploy-pages.yml`) that builds and publishes Apex Drift as a direct-install app:

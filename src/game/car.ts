@@ -1,0 +1,918 @@
+import * as THREE from 'three';
+import { CarId } from './types';
+
+export interface CarVisual {
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  frontLeftPivot: THREE.Group;
+  frontRightPivot: THREE.Group;
+  wheels: THREE.Mesh[];
+  taillightMat: THREE.MeshStandardMaterial;
+  flames: {
+    group: THREE.Group;
+    outerLeft: THREE.Mesh;
+    outerRight: THREE.Mesh;
+    innerLeft: THREE.Mesh;
+    innerRight: THREE.Mesh;
+    outerMat: THREE.MeshBasicMaterial;
+    innerMat: THREE.MeshBasicMaterial;
+  };
+  shadowMesh: THREE.Mesh;
+  underglowMesh: THREE.Mesh;
+  underglowMat: THREE.MeshBasicMaterial;
+  setGhostMode: (active: boolean) => void;
+  rearWheelLocalOffset: number;
+  rearWheelHalfTrack: number;
+  dispose: () => void;
+}
+
+export function createLowPolyCar(
+  colorHex: number,
+  stripeHex: number,
+  shadowTexture: THREE.Texture,
+  carId: CarId = 'street-tuner',
+  isRival = false,
+): CarVisual {
+  const disposables: Array<{ dispose: () => void }> = [];
+  const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const isTruck = carId === 'delivery-pickup';
+  const isMuscle = carId === 'muscle-charger';
+  const isCyber = carId === 'cyber-electric';
+  const isFormula = carId === 'apex-formula';
+  const isStarlight = carId === 'starlight-gt';
+  const isPhantom = carId === 'phantom-drift';
+  const isMagma = carId === 'magma-buggy';
+  const isAurora = carId === 'aurora-valkyrie';
+  const isRonin = carId === 'solaris-ronin';
+  const isCelestial = carId === 'celestial-apex';
+
+  const isHyperGloss = isStarlight || isAurora || isRonin || isCelestial || isPhantom;
+  const paintRoughness = isCelestial
+    ? 0.08
+    : isAurora || isRonin
+      ? 0.11
+      : isStarlight || isPhantom
+        ? 0.14
+        : isCyber || isFormula
+          ? 0.18
+          : isTruck || isMagma
+            ? 0.38
+            : 0.24;
+  const paintMetalness = isCelestial
+    ? 0.85
+    : isRonin || isStarlight
+      ? 0.72
+      : isPhantom || isAurora
+        ? 0.62
+        : isCyber || isFormula
+          ? 0.52
+          : isTruck || isMagma
+            ? 0.22
+            : 0.35;
+  // Player & garage showcase keep rich clearcoat PhysicalMaterial; rivals use glossy StandardMaterial for faster frame times!
+  const paintMat = isRival
+    ? new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: paintRoughness,
+        metalness: paintMetalness,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: colorHex,
+        roughness: paintRoughness,
+        metalness: paintMetalness,
+        clearcoat: isTruck || isMagma ? 0.45 : 1.0,
+        clearcoatRoughness: isCelestial || isAurora ? 0.06 : 0.1,
+      });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: stripeHex,
+    roughness: isCelestial || isRonin || isStarlight ? 0.16 : isAurora || isPhantom ? 0.2 : 0.28,
+    metalness: isCelestial || isRonin || isStarlight ? 0.88 : isAurora || isPhantom ? 0.45 : 0.14,
+    emissive: isCelestial
+      ? 0xfde047
+      : isRonin
+        ? 0xf59e0b
+        : isMagma
+          ? 0xf97316
+          : isPhantom
+            ? 0x2dd4bf
+            : isAurora
+              ? 0x06b6d4
+              : isStarlight
+                ? 0xf59e0b
+                : 0x000000,
+    emissiveIntensity: isCelestial
+      ? 0.55
+      : isMagma
+        ? 0.65
+        : isPhantom || isAurora || isRonin
+          ? 0.42
+          : isStarlight
+            ? 0.25
+            : 0,
+  });
+  const darkTrimMat = new THREE.MeshStandardMaterial({
+    color: isFormula || isPhantom || isMagma ? 0x090d16 : 0x0f172a,
+    roughness: isFormula || isCelestial ? 0.38 : 0.68,
+    metalness: isFormula || isCelestial ? 0.48 : 0.24,
+  });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: isStarlight || isCelestial || isRonin ? 0xfde047 : isAurora ? 0xe0f2fe : 0xe2e8f0,
+    roughness: 0.14,
+    metalness: 0.95,
+  });
+  const glassColor = isCelestial
+    ? 0x172554
+    : isRonin
+      ? 0x450a0a
+      : isAurora
+        ? 0x083344
+        : isPhantom
+          ? 0x042f2e
+          : isStarlight
+            ? 0x312e81
+            : isCyber
+              ? 0x082f49
+              : 0x0c192c;
+  const glassMat = isRival
+    ? new THREE.MeshStandardMaterial({
+        color: glassColor,
+        roughness: 0.1,
+        metalness: 0.75,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: glassColor,
+        roughness: 0.08,
+        metalness: 0.72,
+        clearcoat: 1.0,
+      });
+  const tireMat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: isCelestial || isRonin || isStarlight
+      ? 0xfacc15
+      : isAurora
+        ? 0x38bdf8
+        : isPhantom
+          ? 0x5eead4
+          : isMagma
+            ? 0xf97316
+            : isFormula
+              ? 0xfde047
+              : isCyber
+                ? 0x22d3ee
+                : isMuscle
+                  ? 0xf8fafc
+                  : 0xe2e8f0,
+    roughness: 0.18,
+    metalness: 0.9,
+  });
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: isCelestial
+      ? 0xfef08a
+      : isPhantom
+        ? 0x99f6e4
+        : isAurora
+          ? 0xe0f2fe
+          : isMagma
+            ? 0xfdba74
+            : isRonin
+              ? 0xfef08a
+              : isStarlight
+                ? 0xfef08a
+                : isCyber
+                  ? 0xe0f2fe
+                  : 0xfef9c3,
+    emissive: isCelestial
+      ? 0xfde047
+      : isPhantom
+        ? 0x2dd4bf
+        : isAurora
+          ? 0x38bdf8
+          : isMagma
+            ? 0xf97316
+            : isRonin
+              ? 0xf59e0b
+              : isStarlight
+                ? 0xc084fc
+                : isCyber
+                  ? 0x22d3ee
+                  : 0xfef08a,
+    emissiveIntensity: isHyperGloss || isMagma || isCyber ? 1.85 : 0.9,
+    roughness: 0.2,
+  });
+  const taillightMat = new THREE.MeshStandardMaterial({
+    color: isCelestial
+      ? 0xfde047
+      : isPhantom
+        ? 0x5eead4
+        : isAurora
+          ? 0x38bdf8
+          : isMagma
+            ? 0xfb923c
+            : isRonin
+              ? 0xfacc15
+              : isStarlight
+                ? 0xe879f9
+                : isCyber
+                  ? 0x22d3ee
+                  : isFormula
+                    ? 0xfde047
+                    : 0xff1e42,
+    emissive: isCelestial
+      ? 0xf59e0b
+      : isPhantom
+        ? 0x14b8a6
+        : isAurora
+          ? 0x06b6d4
+          : isMagma
+            ? 0xea580c
+            : isRonin
+              ? 0xf59e0b
+              : isStarlight
+                ? 0xc084fc
+                : isCyber
+                  ? 0x22d3ee
+                  : isFormula
+                    ? 0xf43f5e
+                    : 0xff1e42,
+    emissiveIntensity: isHyperGloss || isMagma ? 1.75 : 1.2,
+    roughness: 0.2,
+  });
+  const exhaustMat = new THREE.MeshStandardMaterial({
+    color: isCelestial || isRonin ? 0xf59e0b : 0x64748b,
+    roughness: 0.24,
+    metalness: 0.92,
+  });
+  const amberMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.2,
+    roughness: 0.2,
+  });
+
+  disposables.push(
+    paintMat,
+    stripeMat,
+    darkTrimMat,
+    chromeMat,
+    glassMat,
+    tireMat,
+    rimMat,
+    headlightMat,
+    taillightMat,
+    exhaustMat,
+    amberMat,
+  );
+
+  const trackAndAdd = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, cast = true) => {
+    disposables.push(geo);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = cast;
+    m.receiveShadow = true;
+    bodyGroup.add(m);
+    return m;
+  };
+
+  if (carId === 'street-tuner') {
+    trackAndAdd(new THREE.BoxGeometry(2.02, 0.54, 4.15), paintMat, 0, 0.66, 0);
+    const hood = trackAndAdd(new THREE.BoxGeometry(1.88, 0.28, 1.48), paintMat, 0, 0.88, 1.18);
+    hood.rotation.x = 0.14;
+    trackAndAdd(new THREE.BoxGeometry(0.42, 0.06, 4.02), stripeMat, 0, 0.95, -0.02, false);
+    trackAndAdd(new THREE.BoxGeometry(2.12, 0.14, 0.65), darkTrimMat, 0, 0.36, 1.92, false);
+    trackAndAdd(new THREE.BoxGeometry(2.14, 0.16, 2.3), darkTrimMat, 0, 0.36, -0.05, false);
+    trackAndAdd(new THREE.BoxGeometry(1.94, 0.22, 0.45), darkTrimMat, 0, 0.38, -1.98, false);
+
+    const cabShape = new THREE.Shape();
+    cabShape.moveTo(-1.12, 0);
+    cabShape.lineTo(1.18, 0);
+    cabShape.lineTo(0.48, 0.56);
+    cabShape.lineTo(-0.56, 0.54);
+    cabShape.closePath();
+    const cabGeo = new THREE.ExtrudeGeometry(cabShape, {
+      depth: 1.48,
+      bevelEnabled: true,
+      bevelSize: 0.06,
+      bevelThickness: 0.06,
+      bevelSegments: 2,
+    });
+    cabGeo.translate(0, 0, -0.74);
+    cabGeo.rotateY(Math.PI / 2);
+    trackAndAdd(cabGeo, glassMat, 0, 0.9, -0.15);
+    trackAndAdd(new THREE.BoxGeometry(1.38, 0.12, 0.98), paintMat, 0, 1.46, -0.18, false);
+
+    trackAndAdd(new THREE.BoxGeometry(0.12, 0.54, 0.34), darkTrimMat, -0.62, 1.18, -1.78, false);
+    trackAndAdd(new THREE.BoxGeometry(0.12, 0.54, 0.34), darkTrimMat, 0.62, 1.18, -1.78, false);
+    const wing = trackAndAdd(new THREE.BoxGeometry(2.26, 0.12, 0.54), paintMat, 0, 1.46, -1.86);
+    wing.rotation.x = 0.08;
+    trackAndAdd(new THREE.BoxGeometry(0.08, 0.34, 0.62), darkTrimMat, -1.14, 1.46, -1.86, false);
+    trackAndAdd(new THREE.BoxGeometry(0.08, 0.34, 0.62), darkTrimMat, 1.14, 1.46, -1.86, false);
+
+    trackAndAdd(new THREE.BoxGeometry(0.46, 0.16, 0.12), headlightMat, -0.64, 0.72, 2.06, false);
+    trackAndAdd(new THREE.BoxGeometry(0.46, 0.16, 0.12), headlightMat, 0.64, 0.72, 2.06, false);
+    trackAndAdd(new THREE.BoxGeometry(0.58, 0.17, 0.12), taillightMat, -0.64, 0.74, -2.07, false);
+    trackAndAdd(new THREE.BoxGeometry(0.58, 0.17, 0.12), taillightMat, 0.64, 0.74, -2.07, false);
+  } else if (carId === 'muscle-charger') {
+    trackAndAdd(new THREE.BoxGeometry(2.2, 0.62, 4.42), paintMat, 0, 0.72, 0);
+    trackAndAdd(new THREE.BoxGeometry(0.28, 0.06, 4.38), stripeMat, -0.26, 1.04, 0, false);
+    trackAndAdd(new THREE.BoxGeometry(0.28, 0.06, 4.38), stripeMat, 0.26, 1.04, 0, false);
+    trackAndAdd(new THREE.BoxGeometry(2.28, 0.24, 0.26), chromeMat, 0, 0.5, 2.2, false);
+    trackAndAdd(new THREE.BoxGeometry(2.28, 0.24, 0.26), chromeMat, 0, 0.5, -2.2, false);
+    trackAndAdd(new THREE.BoxGeometry(0.76, 0.34, 0.88), darkTrimMat, 0, 1.15, 1.12);
+    trackAndAdd(new THREE.BoxGeometry(0.68, 0.22, 0.62), chromeMat, 0, 1.38, 1.14);
+    trackAndAdd(new THREE.BoxGeometry(0.56, 0.12, 0.12), amberMat, 0, 1.4, 1.46, false);
+
+    const cabShape = new THREE.Shape();
+    cabShape.moveTo(-1.55, 0);
+    cabShape.lineTo(0.92, 0);
+    cabShape.lineTo(0.38, 0.54);
+    cabShape.lineTo(-0.55, 0.52);
+    cabShape.closePath();
+    const cabGeo = new THREE.ExtrudeGeometry(cabShape, {
+      depth: 1.72,
+      bevelEnabled: true,
+      bevelSize: 0.05,
+      bevelThickness: 0.05,
+      bevelSegments: 2,
+    });
+    cabGeo.translate(0, 0, -0.86);
+    cabGeo.rotateY(Math.PI / 2);
+    trackAndAdd(cabGeo, glassMat, 0, 1.02, -0.32);
+    trackAndAdd(new THREE.BoxGeometry(1.6, 0.12, 0.96), paintMat, 0, 1.56, -0.38, false);
+    const lip = trackAndAdd(new THREE.BoxGeometry(2.18, 0.26, 0.22), darkTrimMat, 0, 1.12, -2.14);
+    lip.rotation.x = -0.32;
+
+    trackAndAdd(new THREE.BoxGeometry(0.42, 0.22, 0.12), headlightMat, -0.76, 0.78, 2.21, false);
+    trackAndAdd(new THREE.BoxGeometry(0.42, 0.22, 0.12), headlightMat, 0.76, 0.78, 2.21, false);
+    trackAndAdd(new THREE.BoxGeometry(1.94, 0.18, 0.12), taillightMat, 0, 0.78, -2.21, false);
+  } else if (carId === 'cyber-electric') {
+    const hullShape = new THREE.Shape();
+    hullShape.moveTo(-2.16, 0.0);
+    hullShape.lineTo(2.22, 0.0);
+    hullShape.lineTo(1.98, 0.42);
+    hullShape.lineTo(0.28, 0.92);
+    hullShape.lineTo(-0.98, 0.86);
+    hullShape.lineTo(-2.1, 0.56);
+    hullShape.closePath();
+    const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
+      depth: 2.1,
+      bevelEnabled: true,
+      bevelSize: 0.04,
+      bevelThickness: 0.04,
+      bevelSegments: 2,
+    });
+    hullGeo.translate(0, 0, -1.05);
+    hullGeo.rotateY(Math.PI / 2);
+    trackAndAdd(hullGeo, paintMat, 0, 0.36, 0);
+
+    const glassShape = new THREE.Shape();
+    glassShape.moveTo(-1.15, 0);
+    glassShape.lineTo(1.15, 0);
+    glassShape.lineTo(-0.15, 0.38);
+    glassShape.closePath();
+    const glassGeo = new THREE.ExtrudeGeometry(glassShape, { depth: 1.56, bevelEnabled: false });
+    glassGeo.translate(0, 0, -0.78);
+    glassGeo.rotateY(Math.PI / 2);
+    trackAndAdd(glassGeo, glassMat, 0, 0.94, -0.04);
+
+    trackAndAdd(new THREE.BoxGeometry(2.28, 0.12, 4.46), darkTrimMat, 0, 0.32, 0, false);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.48, 0.88), darkTrimMat, -0.96, 1.12, -1.78);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.48, 0.88), darkTrimMat, 0.96, 1.12, -1.78);
+    trackAndAdd(new THREE.BoxGeometry(2.22, 0.08, 0.42), headlightMat, 0, 1.34, -2.02, false);
+
+    trackAndAdd(new THREE.BoxGeometry(1.98, 0.11, 0.1), headlightMat, 0, 0.62, 2.2, false);
+    trackAndAdd(new THREE.BoxGeometry(2.02, 0.13, 0.1), taillightMat, 0, 0.82, -2.14, false);
+  } else if (carId === 'apex-formula') {
+    // Open-wheel Formula sky racer with sculpted nose cone, sidepods, cockpit halo & tall DRS rear wing!
+    trackAndAdd(new THREE.BoxGeometry(1.96, 0.1, 4.55), darkTrimMat, 0, 0.28, -0.08, false);
+    // Narrow central monocoque fuselage
+    trackAndAdd(new THREE.BoxGeometry(0.76, 0.44, 2.65), paintMat, 0, 0.56, -0.2);
+    // Tapered nose cone reaching forward
+    const nose = trackAndAdd(new THREE.BoxGeometry(0.56, 0.26, 1.65), paintMat, 0, 0.46, 1.55);
+    nose.rotation.x = 0.09;
+    trackAndAdd(new THREE.BoxGeometry(0.18, 0.06, 4.15), stripeMat, 0, 0.78, 0.15, false);
+    // Sculpted sidepods
+    trackAndAdd(new THREE.BoxGeometry(0.52, 0.36, 1.85), paintMat, -0.68, 0.48, -0.35);
+    trackAndAdd(new THREE.BoxGeometry(0.52, 0.36, 1.85), paintMat, 0.68, 0.48, -0.35);
+    trackAndAdd(new THREE.BoxGeometry(0.42, 0.22, 0.1), darkTrimMat, -0.68, 0.48, 0.58, false);
+    trackAndAdd(new THREE.BoxGeometry(0.42, 0.22, 0.1), darkTrimMat, 0.68, 0.48, 0.58, false);
+    // Wide multi-plane front wing
+    trackAndAdd(new THREE.BoxGeometry(2.58, 0.09, 0.56), darkTrimMat, 0, 0.28, 2.28, false);
+    trackAndAdd(new THREE.BoxGeometry(2.58, 0.07, 0.26), stripeMat, 0, 0.37, 2.38, false);
+    trackAndAdd(new THREE.BoxGeometry(0.08, 0.34, 0.66), paintMat, -1.29, 0.4, 2.28, false);
+    trackAndAdd(new THREE.BoxGeometry(0.08, 0.34, 0.66), paintMat, 1.29, 0.4, 2.28, false);
+    // Exposed front wishbone suspension arms
+    trackAndAdd(new THREE.BoxGeometry(2.26, 0.08, 0.16), darkTrimMat, 0, 0.46, 1.44, false);
+    trackAndAdd(new THREE.BoxGeometry(2.26, 0.08, 0.16), darkTrimMat, 0, 0.46, -1.42, false);
+    // Cockpit recess + gold helmet + halo arch
+    trackAndAdd(new THREE.BoxGeometry(0.54, 0.24, 0.88), glassMat, 0, 0.8, 0.08, false);
+    trackAndAdd(new THREE.SphereGeometry(0.24, 10, 8), stripeMat, 0, 0.98, -0.05);
+    const haloGeo = new THREE.TorusGeometry(0.32, 0.045, 6, 14, Math.PI);
+    haloGeo.rotateX(Math.PI / 2);
+    trackAndAdd(haloGeo, darkTrimMat, 0, 1.0, 0.12, false);
+    // Tall airbox roll hoop behind driver
+    trackAndAdd(new THREE.BoxGeometry(0.38, 0.68, 0.95), paintMat, 0, 0.98, -0.78);
+    trackAndAdd(new THREE.BoxGeometry(0.18, 0.46, 1.1), stripeMat, 0, 1.08, -1.25, false);
+    // Tall twin-element DRS rear wing
+    trackAndAdd(new THREE.BoxGeometry(0.1, 0.88, 0.36), darkTrimMat, -0.32, 1.0, -1.96, false);
+    trackAndAdd(new THREE.BoxGeometry(0.1, 0.88, 0.36), darkTrimMat, 0.32, 1.0, -1.96, false);
+    trackAndAdd(new THREE.BoxGeometry(2.22, 0.1, 0.46), paintMat, 0, 1.38, -2.02);
+    trackAndAdd(new THREE.BoxGeometry(2.22, 0.08, 0.26), stripeMat, 0, 1.54, -2.08, false);
+    trackAndAdd(new THREE.BoxGeometry(0.08, 0.66, 0.62), darkTrimMat, -1.12, 1.36, -2.02, false);
+    trackAndAdd(new THREE.BoxGeometry(0.08, 0.66, 0.62), darkTrimMat, 1.12, 1.36, -2.02, false);
+    // Central F1 flashing rain taillight
+    trackAndAdd(new THREE.BoxGeometry(0.24, 0.24, 0.12), taillightMat, 0, 0.56, -2.14, false);
+  } else if (carId === 'starlight-gt') {
+    // Royal violet & gold plasma hyper-GT with bubble canopy, twin aero fins & halo taillights!
+    const bodyShape = new THREE.Shape();
+    bodyShape.moveTo(-2.22, 0.0);
+    bodyShape.lineTo(2.28, 0.0);
+    bodyShape.lineTo(2.12, 0.34);
+    bodyShape.lineTo(0.85, 0.66);
+    bodyShape.lineTo(-0.95, 0.72);
+    bodyShape.lineTo(-2.16, 0.52);
+    bodyShape.closePath();
+    const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+      depth: 2.22,
+      bevelEnabled: true,
+      bevelSize: 0.07,
+      bevelThickness: 0.07,
+      bevelSegments: 2,
+    });
+    bodyGeo.translate(0, 0, -1.11);
+    bodyGeo.rotateY(Math.PI / 2);
+    trackAndAdd(bodyGeo, paintMat, 0, 0.36, 0);
+
+    // Gold ground-effect splitter, skirts & central plasma spine
+    trackAndAdd(new THREE.BoxGeometry(2.38, 0.1, 4.62), darkTrimMat, 0, 0.3, 0, false);
+    trackAndAdd(new THREE.BoxGeometry(0.26, 0.08, 4.44), stripeMat, 0, 1.05, -0.05, false);
+    trackAndAdd(new THREE.BoxGeometry(2.36, 0.07, 0.22), stripeMat, 0, 0.36, 2.24, false);
+    // Sculpted glass jet bubble canopy
+    const canopyGeo = new THREE.SphereGeometry(0.95, 14, 10);
+    const canopy = trackAndAdd(canopyGeo, glassMat, 0, 0.96, 0.04);
+    canopy.scale.set(0.88, 0.5, 1.48);
+    // Floating twin swan-neck gold aero fins
+    trackAndAdd(new THREE.BoxGeometry(0.12, 0.56, 1.2), stripeMat, -0.84, 1.18, -1.68, false);
+    trackAndAdd(new THREE.BoxGeometry(0.12, 0.56, 1.2), stripeMat, 0.84, 1.18, -1.68, false);
+    const starWing = trackAndAdd(new THREE.BoxGeometry(2.44, 0.1, 0.48), paintMat, 0, 1.48, -2.02);
+    starWing.rotation.x = 0.08;
+    trackAndAdd(new THREE.BoxGeometry(2.48, 0.06, 0.14), headlightMat, 0, 1.54, -2.18, false);
+    // Glowing diamond front blades & twin halo ring taillights
+    trackAndAdd(new THREE.BoxGeometry(0.68, 0.12, 0.12), headlightMat, -0.68, 0.62, 2.28, false);
+    trackAndAdd(new THREE.BoxGeometry(0.68, 0.12, 0.12), headlightMat, 0.68, 0.62, 2.28, false);
+    const haloTailGeo = new THREE.TorusGeometry(0.24, 0.06, 8, 16);
+    trackAndAdd(haloTailGeo, taillightMat, -0.68, 0.72, -2.26, false);
+    trackAndAdd(haloTailGeo.clone(), taillightMat, 0.68, 0.72, -2.26, false);
+  } else if (carId === 'phantom-drift') {
+    // Stealth fighter wedge with mint plasma splitters & V-tail fins
+    const wedge = new THREE.Shape();
+    wedge.moveTo(-2.18, 0);
+    wedge.lineTo(2.38, 0);
+    wedge.lineTo(1.75, 0.34);
+    wedge.lineTo(0.2, 0.72);
+    wedge.lineTo(-1.35, 0.68);
+    wedge.lineTo(-2.18, 0.44);
+    wedge.closePath();
+    const wedgeGeo = new THREE.ExtrudeGeometry(wedge, {
+      depth: 2.28,
+      bevelEnabled: true,
+      bevelSize: 0.05,
+      bevelThickness: 0.05,
+      bevelSegments: 2,
+    });
+    wedgeGeo.translate(0, 0, -1.14);
+    wedgeGeo.rotateY(Math.PI / 2);
+    trackAndAdd(wedgeGeo, paintMat, 0, 0.34, 0);
+
+    // Wide stealth floorplate & glowing mint edge rails
+    trackAndAdd(new THREE.BoxGeometry(2.44, 0.1, 4.65), darkTrimMat, 0, 0.28, 0.05, false);
+    trackAndAdd(new THREE.BoxGeometry(0.1, 0.07, 4.4), stripeMat, -1.2, 0.34, 0.04, false);
+    trackAndAdd(new THREE.BoxGeometry(0.1, 0.07, 4.4), stripeMat, 1.2, 0.34, 0.04, false);
+    trackAndAdd(new THREE.BoxGeometry(2.34, 0.06, 0.2), stripeMat, 0, 0.34, 2.34, false);
+    // Faceted stealth glass canopy
+    const fCab = new THREE.ConeGeometry(1.05, 2.4, 4);
+    fCab.rotateX(-Math.PI / 2);
+    fCab.rotateZ(Math.PI / 4);
+    const cab = trackAndAdd(fCab, glassMat, 0, 0.96, 0.08);
+    cab.scale.set(0.95, 0.46, 1.0);
+    // Twin angled V-tail stealth stabilizer fins
+    const finL = trackAndAdd(new THREE.BoxGeometry(0.12, 0.85, 1.15), paintMat, -0.78, 1.12, -1.68, false);
+    finL.rotation.z = 0.42;
+    const finR = trackAndAdd(new THREE.BoxGeometry(0.12, 0.85, 1.15), paintMat, 0.78, 1.12, -1.68, false);
+    finR.rotation.z = -0.42;
+    trackAndAdd(new THREE.BoxGeometry(0.08, 0.75, 0.14), stripeMat, -0.94, 1.12, -2.18, false).rotation.z = 0.42;
+    trackAndAdd(new THREE.BoxGeometry(0.08, 0.75, 0.14), stripeMat, 0.94, 1.12, -2.18, false).rotation.z = -0.42;
+    // Recessed chevron light blades
+    trackAndAdd(new THREE.BoxGeometry(0.62, 0.1, 0.1), headlightMat, -0.68, 0.56, 2.22, false);
+    trackAndAdd(new THREE.BoxGeometry(0.62, 0.1, 0.1), headlightMat, 0.68, 0.56, 2.22, false);
+    trackAndAdd(new THREE.BoxGeometry(2.12, 0.1, 0.1), taillightMat, 0, 0.66, -2.2, false);
+  } else if (carId === 'magma-buggy') {
+    // Volcanic desert dune interceptor with open roll-cage & molten rear core!
+    trackAndAdd(new THREE.BoxGeometry(2.04, 0.56, 4.18), paintMat, 0, 0.82, 0);
+    trackAndAdd(new THREE.BoxGeometry(2.38, 0.18, 0.62), darkTrimMat, 0, 0.7, 2.18, false);
+    trackAndAdd(new THREE.BoxGeometry(1.72, 0.12, 0.3), stripeMat, 0, 0.82, 2.38, false);
+    // Molded angled hood + dual vents
+    const mHood = trackAndAdd(new THREE.BoxGeometry(1.76, 0.24, 1.38), paintMat, 0, 1.08, 1.24);
+    mHood.rotation.x = 0.16;
+    trackAndAdd(new THREE.BoxGeometry(0.28, 0.08, 1.05), stripeMat, -0.44, 1.22, 1.2, false);
+    trackAndAdd(new THREE.BoxGeometry(0.28, 0.08, 1.05), stripeMat, 0.44, 1.22, 1.2, false);
+    // Open angular tubular roll-cage
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.88, 0.14), stripeMat, -0.78, 1.44, 0.55, false);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.88, 0.14), stripeMat, 0.78, 1.44, 0.55, false);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.92, 0.14), darkTrimMat, -0.78, 1.44, -0.68, false);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.92, 0.14), darkTrimMat, 0.78, 1.44, -0.68, false);
+    trackAndAdd(new THREE.BoxGeometry(1.72, 0.14, 1.32), darkTrimMat, 0, 1.88, -0.06, false);
+    trackAndAdd(new THREE.BoxGeometry(1.36, 0.48, 0.95), glassMat, 0, 1.4, 0.05, false);
+    // Glowing molten reactor engine block in open rear bed
+    trackAndAdd(new THREE.IcosahedronGeometry(0.46, 0), amberMat, 0, 1.26, -1.35, false);
+    trackAndAdd(new THREE.BoxGeometry(1.36, 0.18, 1.15), darkTrimMat, 0, 1.04, -1.38, false);
+    // Roof floodlight bar
+    trackAndAdd(new THREE.BoxGeometry(1.42, 0.16, 0.18), headlightMat, 0, 2.02, 0.52, false);
+    // Heavy rear skid & slanted magma taillights
+    trackAndAdd(new THREE.BoxGeometry(2.14, 0.24, 0.3), darkTrimMat, 0, 0.72, -2.14, false);
+    trackAndAdd(new THREE.BoxGeometry(0.56, 0.18, 0.12), headlightMat, -0.62, 0.94, 2.1, false);
+    trackAndAdd(new THREE.BoxGeometry(0.56, 0.18, 0.12), headlightMat, 0.62, 0.94, 2.1, false);
+    trackAndAdd(new THREE.BoxGeometry(0.58, 0.22, 0.12), taillightMat, -0.64, 0.98, -2.12, false);
+    trackAndAdd(new THREE.BoxGeometry(0.58, 0.22, 0.12), taillightMat, 0.64, 0.98, -2.12, false);
+  } else if (carId === 'aurora-valkyrie') {
+    // Swept pearl Le Mans prototype with shark fin & cyan aurora wing
+    const aero = new THREE.Shape();
+    aero.moveTo(-2.3, 0);
+    aero.lineTo(2.42, 0);
+    aero.lineTo(2.16, 0.28);
+    aero.lineTo(1.2, 0.56);
+    aero.lineTo(-0.55, 0.64);
+    aero.lineTo(-2.24, 0.48);
+    aero.closePath();
+    const aeroGeo = new THREE.ExtrudeGeometry(aero, {
+      depth: 1.98,
+      bevelEnabled: true,
+      bevelSize: 0.08,
+      bevelThickness: 0.08,
+      bevelSegments: 2,
+    });
+    aeroGeo.translate(0, 0, -0.99);
+    aeroGeo.rotateY(Math.PI / 2);
+    trackAndAdd(aeroGeo, paintMat, 0, 0.3, 0);
+
+    // Sculpted wheel-arch pods
+    trackAndAdd(new THREE.BoxGeometry(0.46, 0.42, 1.5), paintMat, -0.96, 0.54, 1.24);
+    trackAndAdd(new THREE.BoxGeometry(0.46, 0.42, 1.5), paintMat, 0.96, 0.54, 1.24);
+    trackAndAdd(new THREE.BoxGeometry(0.48, 0.46, 1.65), paintMat, -0.98, 0.58, -1.24);
+    trackAndAdd(new THREE.BoxGeometry(0.48, 0.46, 1.65), paintMat, 0.98, 0.58, -1.24);
+    trackAndAdd(new THREE.BoxGeometry(2.42, 0.09, 4.72), darkTrimMat, 0, 0.26, 0.04, false);
+    // Fighter bubble canopy + sleek central LMP shark fin
+    const aCan = new THREE.SphereGeometry(0.82, 12, 8);
+    trackAndAdd(aCan, glassMat, 0, 0.9, 0.24).scale.set(0.82, 0.52, 1.48);
+    trackAndAdd(new THREE.BoxGeometry(0.1, 0.62, 1.75), paintMat, 0, 1.06, -1.2, false);
+    trackAndAdd(new THREE.BoxGeometry(0.12, 0.14, 1.85), stripeMat, 0, 1.38, -1.2, false);
+    // Wide swan-neck glowing aurora wing
+    trackAndAdd(new THREE.BoxGeometry(0.08, 0.54, 0.38), darkTrimMat, -0.58, 1.18, -1.96, false);
+    trackAndAdd(new THREE.BoxGeometry(0.08, 0.54, 0.38), darkTrimMat, 0.58, 1.18, -1.96, false);
+    trackAndAdd(new THREE.BoxGeometry(2.46, 0.09, 0.46), paintMat, 0, 1.44, -2.1, false);
+    trackAndAdd(new THREE.BoxGeometry(2.5, 0.06, 0.14), headlightMat, 0, 1.48, -2.28, false);
+    trackAndAdd(new THREE.BoxGeometry(2.16, 0.09, 0.1), headlightMat, 0, 0.5, 2.38, false);
+    trackAndAdd(new THREE.BoxGeometry(2.2, 0.1, 0.1), taillightMat, 0, 0.64, -2.32, false);
+  } else if (carId === 'solaris-ronin') {
+    // Wide-body crimson-gold cyberpunk samurai aero GT
+    const rBody = new THREE.Shape();
+    rBody.moveTo(-2.26, 0);
+    rBody.lineTo(2.32, 0);
+    rBody.lineTo(2.08, 0.38);
+    rBody.lineTo(0.45, 0.72);
+    rBody.lineTo(-1.1, 0.74);
+    rBody.lineTo(-2.2, 0.52);
+    rBody.closePath();
+    const rGeo = new THREE.ExtrudeGeometry(rBody, {
+      depth: 2.36,
+      bevelEnabled: true,
+      bevelSize: 0.06,
+      bevelThickness: 0.06,
+      bevelSegments: 2,
+    });
+    rGeo.translate(0, 0, -1.18);
+    rGeo.rotateY(Math.PI / 2);
+    trackAndAdd(rGeo, paintMat, 0, 0.34, 0);
+
+    // Aggressive golden aero splitter + side canards
+    trackAndAdd(new THREE.BoxGeometry(2.58, 0.09, 0.52), darkTrimMat, 0, 0.28, 2.28, false);
+    trackAndAdd(new THREE.BoxGeometry(2.6, 0.06, 0.14), stripeMat, 0, 0.33, 2.48, false);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.16, 0.72), stripeMat, -1.26, 0.5, 1.88, false);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.16, 0.72), stripeMat, 1.26, 0.5, 1.88, false);
+    // Low tinted canopy with golden katana roof spine
+    trackAndAdd(new THREE.BoxGeometry(1.56, 0.44, 1.65), glassMat, 0, 1.12, -0.1, false);
+    trackAndAdd(new THREE.BoxGeometry(1.42, 0.1, 1.1), paintMat, 0, 1.38, -0.15, false);
+    trackAndAdd(new THREE.BoxGeometry(0.16, 0.22, 3.6), stripeMat, 0, 1.46, -0.58, false);
+    // Giant samurai dual-blade rear GT wing
+    trackAndAdd(new THREE.BoxGeometry(0.1, 0.76, 0.42), stripeMat, -0.82, 1.18, -1.92, false);
+    trackAndAdd(new THREE.BoxGeometry(0.1, 0.76, 0.42), stripeMat, 0.82, 1.18, -1.92, false);
+    const rWing = trackAndAdd(new THREE.BoxGeometry(2.74, 0.1, 0.54), darkTrimMat, 0, 1.56, -2.02);
+    rWing.rotation.x = 0.08;
+    trackAndAdd(new THREE.BoxGeometry(2.76, 0.06, 0.14), stripeMat, 0, 1.62, -2.2, false);
+    // Slotted golden headlight & cyber taillight bars
+    trackAndAdd(new THREE.BoxGeometry(0.76, 0.1, 0.1), headlightMat, -0.78, 0.62, 2.34, false);
+    trackAndAdd(new THREE.BoxGeometry(0.76, 0.1, 0.1), headlightMat, 0.78, 0.62, 2.34, false);
+    trackAndAdd(new THREE.BoxGeometry(0.84, 0.12, 0.1), taillightMat, -0.76, 0.74, -2.26, false);
+    trackAndAdd(new THREE.BoxGeometry(0.84, 0.12, 0.1), taillightMat, 0.76, 0.74, -2.26, false);
+  } else if (carId === 'celestial-apex') {
+    // Crown-jewel sapphire & radiant gold reactor hypercar with hovering energy ring!
+    const cBody = new THREE.Shape();
+    cBody.moveTo(-2.36, 0);
+    cBody.lineTo(2.48, 0);
+    cBody.lineTo(2.18, 0.3);
+    cBody.lineTo(0.85, 0.62);
+    cBody.lineTo(-0.98, 0.7);
+    cBody.lineTo(-2.26, 0.46);
+    cBody.closePath();
+    const cGeo = new THREE.ExtrudeGeometry(cBody, {
+      depth: 2.18,
+      bevelEnabled: true,
+      bevelSize: 0.09,
+      bevelThickness: 0.09,
+      bevelSegments: 2,
+    });
+    cGeo.translate(0, 0, -1.09);
+    cGeo.rotateY(Math.PI / 2);
+    trackAndAdd(cGeo, paintMat, 0, 0.34, 0);
+
+    // Floating side halo skirts
+    trackAndAdd(new THREE.BoxGeometry(0.24, 0.22, 3.3), stripeMat, -1.24, 0.42, -0.05, false);
+    trackAndAdd(new THREE.BoxGeometry(0.24, 0.22, 3.3), stripeMat, 1.24, 0.42, -0.05, false);
+    trackAndAdd(new THREE.BoxGeometry(2.58, 0.09, 4.78), darkTrimMat, 0, 0.26, 0.04, false);
+    // Gold tri-plane sculpted nose crown
+    trackAndAdd(new THREE.BoxGeometry(2.48, 0.07, 0.32), stripeMat, 0, 0.34, 2.38, false);
+    trackAndAdd(new THREE.BoxGeometry(0.24, 0.08, 4.35), stripeMat, 0, 1.0, 0.02, false);
+    // Crystal sapphire canopy dome
+    const cDome = new THREE.SphereGeometry(0.92, 12, 8);
+    trackAndAdd(cDome, glassMat, 0, 0.96, 0.14).scale.set(0.88, 0.52, 1.56);
+    // Iconic hovering golden reactor ring between twin crescent rear fins
+    const reactorGeo = new THREE.TorusGeometry(0.56, 0.085, 8, 20);
+    trackAndAdd(reactorGeo, headlightMat, 0, 1.28, -2.02, false);
+    const finCL = trackAndAdd(new THREE.BoxGeometry(0.14, 0.72, 1.38), paintMat, -0.96, 1.24, -1.7, false);
+    finCL.rotation.z = 0.22;
+    const finCR = trackAndAdd(new THREE.BoxGeometry(0.14, 0.72, 1.38), paintMat, 0.96, 1.24, -1.7, false);
+    finCR.rotation.z = -0.22;
+    trackAndAdd(new THREE.BoxGeometry(2.62, 0.08, 0.36), stripeMat, 0, 1.62, -2.06, false);
+    // Star-beam front & triple rear lightbars
+    trackAndAdd(new THREE.BoxGeometry(0.88, 0.11, 0.1), headlightMat, -0.68, 0.58, 2.4, false);
+    trackAndAdd(new THREE.BoxGeometry(0.88, 0.11, 0.1), headlightMat, 0.68, 0.58, 2.4, false);
+    trackAndAdd(new THREE.BoxGeometry(2.26, 0.08, 0.1), taillightMat, 0, 0.56, -2.32, false);
+    trackAndAdd(new THREE.BoxGeometry(2.04, 0.08, 0.1), taillightMat, 0, 0.76, -2.32, false);
+  } else {
+    // Delivery Pickup: lifted rugged utility truck with cargo bed, bull bar & roof lights!
+    trackAndAdd(new THREE.BoxGeometry(2.14, 0.64, 4.56), paintMat, 0, 0.94, 0);
+    trackAndAdd(new THREE.BoxGeometry(1.78, 0.18, 1.72), darkTrimMat, 0, 1.24, -1.24, false);
+    trackAndAdd(new THREE.BoxGeometry(1.1, 0.62, 0.95), amberMat, -0.22, 1.54, -1.36);
+    trackAndAdd(new THREE.BoxGeometry(0.55, 0.44, 0.6), stripeMat, 0.52, 1.44, -1.05);
+    trackAndAdd(new THREE.BoxGeometry(1.96, 0.86, 1.66), paintMat, 0, 1.66, 0.48);
+    trackAndAdd(new THREE.BoxGeometry(1.88, 0.46, 1.42), glassMat, 0, 1.68, 0.54, false);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.88, 0.14), darkTrimMat, -0.82, 1.68, -0.45);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.88, 0.14), darkTrimMat, 0.82, 1.68, -0.45);
+    trackAndAdd(new THREE.BoxGeometry(1.76, 0.14, 0.14), darkTrimMat, 0, 2.12, -0.45);
+    trackAndAdd(new THREE.BoxGeometry(0.26, 0.16, 0.2), amberMat, -0.5, 2.14, 1.05, false);
+    trackAndAdd(new THREE.BoxGeometry(0.26, 0.16, 0.2), amberMat, 0, 2.14, 1.05, false);
+    trackAndAdd(new THREE.BoxGeometry(0.26, 0.16, 0.2), amberMat, 0.5, 2.14, 1.05, false);
+    trackAndAdd(new THREE.BoxGeometry(2.26, 0.42, 0.28), darkTrimMat, 0, 0.72, 2.34);
+    trackAndAdd(new THREE.BoxGeometry(1.5, 0.34, 0.14), chromeMat, 0, 1.05, 2.42, false);
+    trackAndAdd(new THREE.BoxGeometry(2.26, 0.14, 1.9), darkTrimMat, 0, 0.5, 0.38, false);
+    trackAndAdd(new THREE.BoxGeometry(2.18, 0.16, 4.4), stripeMat, 0, 0.96, 0, false);
+
+    trackAndAdd(new THREE.BoxGeometry(0.46, 0.26, 0.12), headlightMat, -0.74, 0.98, 2.28, false);
+    trackAndAdd(new THREE.BoxGeometry(0.46, 0.26, 0.12), headlightMat, 0.74, 0.98, 2.28, false);
+    trackAndAdd(new THREE.BoxGeometry(0.28, 0.42, 0.12), taillightMat, -0.9, 0.96, -2.28, false);
+    trackAndAdd(new THREE.BoxGeometry(0.28, 0.42, 0.12), taillightMat, 0.9, 0.96, -2.28, false);
+  }
+
+  // Twin exhaust pipes (all models)
+  const isLifted = isTruck || isMagma;
+  const pipeGeo = new THREE.CylinderGeometry(isLifted ? 0.15 : 0.13, isLifted ? 0.15 : 0.13, 0.34, 6);
+  pipeGeo.rotateX(Math.PI / 2);
+  const pipeZ = isLifted ? -2.22 : isCelestial || isAurora || isRonin ? -2.34 : -2.22;
+  const pipeY = isLifted ? 0.62 : isFormula ? 0.46 : 0.42;
+  const pipeSpread = isFormula ? 0.28 : 0.48;
+  const pipeL = new THREE.Mesh(pipeGeo, exhaustMat);
+  pipeL.position.set(-pipeSpread, pipeY, pipeZ);
+  const pipeR = new THREE.Mesh(pipeGeo, exhaustMat);
+  pipeR.position.set(pipeSpread, pipeY, pipeZ);
+  bodyGroup.add(pipeL, pipeR);
+  disposables.push(pipeGeo);
+
+  // Twin Boost Exhaust Flames
+  const flameGroup = new THREE.Group();
+  const outerFlameGeo = new THREE.ConeGeometry(0.26, 1.9, 6);
+  outerFlameGeo.rotateX(-Math.PI / 2);
+  outerFlameGeo.translate(0, 0, -0.94);
+  const innerFlameGeo = new THREE.ConeGeometry(0.14, 1.2, 6);
+  innerFlameGeo.rotateX(-Math.PI / 2);
+  innerFlameGeo.translate(0, 0, -0.58);
+
+  const outerMat = new THREE.MeshBasicMaterial({
+    color: isCelestial
+      ? 0xfde047
+      : isRonin
+        ? 0xf59e0b
+        : isPhantom
+          ? 0x2dd4bf
+          : isAurora
+            ? 0x38bdf8
+            : isMagma
+              ? 0xf97316
+              : isStarlight
+                ? 0xc084fc
+                : 0x0ea5e9,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const innerMat = new THREE.MeshBasicMaterial({
+    color: isCelestial || isRonin || isStarlight ? 0xfacc15 : isPhantom ? 0x99f6e4 : 0xf97316,
+    transparent: true,
+    opacity: 0.96,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const outerLeft = new THREE.Mesh(outerFlameGeo, outerMat);
+  outerLeft.position.set(-pipeSpread, pipeY, pipeZ - 0.12);
+  const outerRight = new THREE.Mesh(outerFlameGeo, outerMat);
+  outerRight.position.set(pipeSpread, pipeY, pipeZ - 0.12);
+  const innerLeft = new THREE.Mesh(innerFlameGeo, innerMat);
+  innerLeft.position.set(-pipeSpread, pipeY, pipeZ - 0.12);
+  const innerRight = new THREE.Mesh(innerFlameGeo, innerMat);
+  innerRight.position.set(pipeSpread, pipeY, pipeZ - 0.12);
+
+  flameGroup.add(outerLeft, outerRight, innerLeft, innerRight);
+  flameGroup.visible = false;
+  bodyGroup.add(flameGroup);
+  disposables.push(outerFlameGeo, innerFlameGeo, outerMat, innerMat);
+
+  // 4 Turning & Spinning Wheels (optimized 10 segments for crisp silhouette & fast 120 FPS)
+  const wheelRad = isLifted ? 0.56 : 0.44;
+  const wheelW = isLifted ? 0.46 : isFormula ? 0.44 : 0.36;
+  const tireGeo = new THREE.CylinderGeometry(wheelRad, wheelRad, wheelW, 10);
+  tireGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(wheelRad * 0.58, wheelRad * 0.58, wheelW + 0.04, 6);
+  rimGeo.rotateZ(Math.PI / 2);
+  disposables.push(tireGeo, rimGeo);
+
+  const buildWheel = (isRear: boolean): THREE.Mesh => {
+    const tire = new THREE.Mesh(tireGeo, tireMat);
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    tire.add(rim);
+    if (isRear) {
+      tire.scale.set(isMuscle || isFormula || isRonin || isCelestial ? 1.26 : 1.14, 1.04, 1.04);
+    }
+    tire.castShadow = true;
+    return tire;
+  };
+
+  const halfTrack = isLifted
+    ? 1.18
+    : isFormula || isRonin || isCelestial
+      ? 1.22
+      : isStarlight || isAurora || isPhantom
+        ? 1.16
+        : isMuscle
+          ? 1.12
+          : 1.05;
+  const wheelZFront = isLifted ? 1.44 : isFormula || isCelestial || isAurora ? 1.44 : 1.26;
+  const wheelZRear = isLifted ? -1.42 : isFormula || isCelestial || isAurora ? -1.42 : -1.26;
+
+  const frontLeftPivot = new THREE.Group();
+  frontLeftPivot.position.set(-halfTrack, wheelRad, wheelZFront);
+  const flWheel = buildWheel(false);
+  frontLeftPivot.add(flWheel);
+
+  const frontRightPivot = new THREE.Group();
+  frontRightPivot.position.set(halfTrack, wheelRad, wheelZFront);
+  const frWheel = buildWheel(false);
+  frontRightPivot.add(frWheel);
+
+  const rlWheel = buildWheel(true);
+  rlWheel.position.set(-halfTrack, wheelRad + 0.01, wheelZRear);
+  const rrWheel = buildWheel(true);
+  rrWheel.position.set(halfTrack, wheelRad + 0.01, wheelZRear);
+
+  bodyGroup.add(frontLeftPivot, frontRightPivot, rlWheel, rrWheel);
+
+  // Soft radial contact shadow
+  const shadowGeo = new THREE.PlaneGeometry(isTruck ? 3.6 : 3.25, isTruck ? 5.9 : 5.45);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: shadowTexture,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+  disposables.push(shadowGeo, shadowMat);
+
+  // Dynamic neon underglow halo (lights up brightly on boost, HYPER-SNAP, Sky Fling & Phase Blink!)
+  const glowGeo = new THREE.PlaneGeometry(isTruck ? 3.1 : 2.9, isTruck ? 5.2 : 4.9);
+  glowGeo.rotateX(-Math.PI / 2);
+  const underglowMat = new THREE.MeshBasicMaterial({
+    map: shadowTexture,
+    color: isCelestial
+      ? 0xfde047
+      : isRonin
+        ? 0xf59e0b
+        : isPhantom
+          ? 0x2dd4bf
+          : isAurora
+            ? 0x38bdf8
+            : isMagma
+              ? 0xf97316
+              : isStarlight
+                ? 0xc084fc
+                : isCyber
+                  ? 0x22d3ee
+                  : 0x38bdf8,
+    transparent: true,
+    opacity: isHyperGloss || isMagma || isCyber ? 0.34 : 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const underglowMesh = new THREE.Mesh(glowGeo, underglowMat);
+  underglowMesh.position.set(0, 0.14, 0);
+  bodyGroup.add(underglowMesh);
+  disposables.push(glowGeo, underglowMat);
+
+  // Pre-allocated, pre-compiled additive holographic ghost shell (ZERO shader recompilation on Phase Blink / Star Blink!)
+  const ghostShellGeo = new THREE.BoxGeometry(2.35, 1.38, 4.75);
+  const ghostShellMat = new THREE.MeshBasicMaterial({
+    color: 0x67e8f9,
+    transparent: true,
+    opacity: 0.34,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const ghostShell = new THREE.Mesh(ghostShellGeo, ghostShellMat);
+  ghostShell.position.set(0, 0.78, 0);
+  ghostShell.visible = false;
+  bodyGroup.add(ghostShell);
+
+  const ghostEdgeGeo = new THREE.EdgesGeometry(ghostShellGeo);
+  const ghostEdgeMat = new THREE.LineBasicMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const ghostWire = new THREE.LineSegments(ghostEdgeGeo, ghostEdgeMat);
+  ghostShell.add(ghostWire);
+  disposables.push(ghostShellGeo, ghostShellMat, ghostEdgeGeo, ghostEdgeMat);
+
+  let ghostActive = false;
+  const savedColor = paintMat.color.clone();
+
+  const setGhostMode = (active: boolean) => {
+    if (active === ghostActive) return;
+    ghostActive = active;
+    ghostShell.visible = active;
+    if (active) {
+      paintMat.color.setHex(0x67e8f9);
+      paintMat.emissive.setHex(0x0ea5e9);
+      paintMat.emissiveIntensity = 0.75;
+    } else {
+      paintMat.color.copy(savedColor);
+      paintMat.emissive.setHex(0x000000);
+      paintMat.emissiveIntensity = 0;
+    }
+  };
+
+  return {
+    root,
+    bodyGroup,
+    frontLeftPivot,
+    frontRightPivot,
+    wheels: [flWheel, frWheel, rlWheel, rrWheel],
+    taillightMat,
+    flames: {
+      group: flameGroup,
+      outerLeft,
+      outerRight,
+      innerLeft,
+      innerRight,
+      outerMat,
+      innerMat,
+    },
+    shadowMesh,
+    underglowMesh,
+    underglowMat,
+    setGhostMode,
+    rearWheelLocalOffset: wheelZRear,
+    rearWheelHalfTrack: halfTrack,
+    dispose: () => {
+      disposables.forEach((d) => d.dispose());
+    },
+  };
+}

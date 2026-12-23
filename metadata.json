@@ -1,0 +1,6 @@
+{
+  "name": "Apex Drift",
+  "description": "A vibrant low-poly 3D arcade drifting game built for silky-smooth touch play on iPad and desktop as a fullscreen PWA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1156 @@
+export type GamePhase = 'title' | 'garage' | 'racing' | 'victory' | 'wipeout';
+
+export type WorldId = 'sky-circuit' | 'sunset-canyon';
+
+export type CarId =
+  | 'street-tuner'
+  | 'muscle-charger'
+  | 'cyber-electric'
+  | 'delivery-pickup'
+  | 'apex-formula'
+  | 'starlight-gt'
+  | 'phantom-drift'
+  | 'magma-buggy'
+  | 'aurora-valkyrie'
+  | 'solaris-ronin'
+  | 'celestial-apex';
+
+export type AssistLevel = 'low' | 'medium' | 'high';
+export type SteerSensitivity = 'relaxed' | 'normal' | 'sharp';
+export type AutoCenterSpeed = 'gentle' | 'smooth' | 'fast';
+
+export type PlayerTitleId =
+  | 'rookie'
+  | 'street-racer'
+  | 'track-ace'
+  | 'champion'
+  | 'owner'
+  | 'developer'
+  | 'drift-king'
+  | 'glitch-master'
+  | 'sky-legend'
+  | 'apex-pro';
+
+export interface PlayerTitleSpec {
+  id: PlayerTitleId;
+  label: string;
+  colorHex: string;
+  bgHex: string;
+  borderHex: string;
+  source: string;
+  unlockLevel?: number;
+  code?: string;
+}
+
+export const PLAYER_TITLES: ReadonlyArray<PlayerTitleSpec> = [
+  {
+    id: 'rookie',
+    label: 'ROOKIE',
+    colorHex: '#e2e8f0',
+    bgHex: 'rgba(15,23,42,0.82)',
+    borderHex: 'rgba(148,163,184,0.45)',
+    source: 'Starter',
+    unlockLevel: 1,
+  },
+  {
+    id: 'street-racer',
+    label: 'STREET RACER',
+    colorHex: '#38bdf8',
+    bgHex: 'rgba(12,74,110,0.65)',
+    borderHex: 'rgba(56,189,248,0.55)',
+    source: 'Reach Level 2',
+    unlockLevel: 2,
+  },
+  {
+    id: 'track-ace',
+    label: 'TRACK ACE',
+    colorHex: '#4ade80',
+    bgHex: 'rgba(20,83,45,0.65)',
+    borderHex: 'rgba(74,222,128,0.55)',
+    source: 'Reach Level 4',
+    unlockLevel: 4,
+  },
+  {
+    id: 'champion',
+    label: 'CHAMPION',
+    colorHex: '#fbbf24',
+    bgHex: 'rgba(120,53,15,0.72)',
+    borderHex: 'rgba(251,191,36,0.65)',
+    source: 'Reach Level 8',
+    unlockLevel: 8,
+  },
+  {
+    id: 'owner',
+    label: 'OWNER',
+    colorHex: '#fde047',
+    bgHex: 'rgba(113,63,18,0.85)',
+    borderHex: 'rgba(250,204,21,0.9)',
+    source: 'Code: OWNER-APEX',
+    code: 'OWNER-APEX',
+  },
+  {
+    id: 'developer',
+    label: 'DEVELOPER',
+    colorHex: '#67e8f9',
+    bgHex: 'rgba(22,78,99,0.85)',
+    borderHex: 'rgba(34,211,238,0.9)',
+    source: 'Code: DEV-APEX',
+    code: 'DEV-APEX',
+  },
+  {
+    id: 'drift-king',
+    label: 'DRIFT KING',
+    colorHex: '#fb923c',
+    bgHex: 'rgba(124,45,18,0.82)',
+    borderHex: 'rgba(251,146,60,0.82)',
+    source: 'Code: PRO-DRIFT',
+    code: 'PRO-DRIFT',
+  },
+  {
+    id: 'glitch-master',
+    label: 'GLITCH MASTER',
+    colorHex: '#d8b4fe',
+    bgHex: 'rgba(88,28,135,0.82)',
+    borderHex: 'rgba(192,132,252,0.85)',
+    source: 'Code: GLITCH-GOD',
+    code: 'GLITCH-GOD',
+  },
+  {
+    id: 'sky-legend',
+    label: 'SKY LEGEND',
+    colorHex: '#fbcfe8',
+    bgHex: 'rgba(131,24,67,0.82)',
+    borderHex: 'rgba(244,114,182,0.85)',
+    source: 'Code: LEGEND-99',
+    code: 'LEGEND-99',
+  },
+  {
+    id: 'apex-pro',
+    label: 'APEX PRO',
+    colorHex: '#6ee7b7',
+    bgHex: 'rgba(6,78,59,0.82)',
+    borderHex: 'rgba(52,211,153,0.85)',
+    source: 'Code: TURBO-120',
+    code: 'TURBO-120',
+  },
+];
+
+export function getPlayerTitle(id: PlayerTitleId): PlayerTitleSpec {
+  return PLAYER_TITLES.find((t) => t.id === id) ?? PLAYER_TITLES[0];
+}
+
+export function findTitleByCode(rawCode: string): PlayerTitleSpec | null {
+  const norm = rawCode.trim().toUpperCase();
+  if (!norm) return null;
+  return PLAYER_TITLES.find((t) => t.code && t.code === norm) ?? null;
+}
+
+export interface DrivingSettings {
+  steeringAssist: AssistLevel;
+  edgeGuard: boolean;
+  sensitivity: SteerSensitivity;
+  autoCenter: AutoCenterSpeed;
+}
+
+export const DEFAULT_DRIVING_SETTINGS: DrivingSettings = {
+  steeringAssist: 'high',
+  edgeGuard: true,
+  sensitivity: 'normal',
+  autoCenter: 'smooth',
+};
+
+export interface CarAbilitySpec {
+  id: string;
+  name: string;
+  shortLabel: string;
+  description: string;
+  cooldownSec: number;
+  durationSec: number;
+  colorHex: string;
+}
+
+export interface WorldSpec {
+  id: WorldId;
+  name: string;
+  subtitle: string;
+  accentHex: string;
+  skyTop: number;
+  skyMid: number;
+  skyHorizon: number;
+  fogColor: number;
+  fogDensity: number;
+  bgGradient: string;
+}
+
+export interface LevelThemeSpec {
+  id: string;
+  name: string;
+  isCanyonStyle: boolean;
+  skyTop: number;
+  skyMid: number;
+  skyHorizon: number;
+  warmGlow: number;
+  lowerTint: number;
+  fogColor: number;
+  fogDensity: number;
+  sunColor: number;
+  sunRadius: number;
+  cloudColor: number;
+  cloudEmissive: number;
+  roadTint: number;
+  sideColor: number;
+  undersideColor: number;
+  safeEdgeColor: number;
+  railPrimary: number;
+  railAlt: number;
+  pillarColor: number;
+  islandTop: number;
+  islandBase: number;
+  treeLeaf: number;
+  seaColor: number;
+  gateColor: number;
+  beaconColor: number;
+  moteColor: number;
+  hemiSky: number;
+  hemiGround: number;
+  keyColor: number;
+  rimColor: number;
+  rampEmissive: number;
+  accentHex: string;
+}
+
+export const LEVEL_THEMES: ReadonlyArray<LevelThemeSpec> = [
+  {
+    id: 'sky-circuit',
+    name: 'Sky Circuit',
+    isCanyonStyle: false,
+    skyTop: 0x0284c7,
+    skyMid: 0x38bdf8,
+    skyHorizon: 0xe0f2fe,
+    warmGlow: 0xfef3c7,
+    lowerTint: 0xd6f0fe,
+    fogColor: 0xbae6fd,
+    fogDensity: 0.0017,
+    sunColor: 0xfef9c3,
+    sunRadius: 26,
+    cloudColor: 0xffffff,
+    cloudEmissive: 0xe0f2fe,
+    roadTint: 0xffffff,
+    sideColor: 0xf8fafc,
+    undersideColor: 0x94a3b8,
+    safeEdgeColor: 0xe2e8f0,
+    railPrimary: 0xff3b5c,
+    railAlt: 0xf8fafc,
+    pillarColor: 0xe2e8f0,
+    islandTop: 0x22c55e,
+    islandBase: 0x94a3b8,
+    treeLeaf: 0x16a34a,
+    seaColor: 0xe0f2fe,
+    gateColor: 0x22d3ee,
+    beaconColor: 0xfacc15,
+    moteColor: 0xe0f2fe,
+    hemiSky: 0xbfe8ff,
+    hemiGround: 0xfde68a,
+    keyColor: 0xfff4d6,
+    rimColor: 0x7dd3fc,
+    rampEmissive: 0x0ea5e9,
+    accentHex: '#38bdf8',
+  },
+  {
+    id: 'sunset-canyon',
+    name: 'Sunset Canyon',
+    isCanyonStyle: true,
+    skyTop: 0x4c1d95,
+    skyMid: 0xea580c,
+    skyHorizon: 0xfde68a,
+    warmGlow: 0xfef08a,
+    lowerTint: 0xfdba74,
+    fogColor: 0xfdba74,
+    fogDensity: 0.0018,
+    sunColor: 0xfde047,
+    sunRadius: 46,
+    cloudColor: 0xffedd5,
+    cloudEmissive: 0xfb923c,
+    roadTint: 0xfed7aa,
+    sideColor: 0xd97706,
+    undersideColor: 0x7c2d12,
+    safeEdgeColor: 0xfed7aa,
+    railPrimary: 0xf97316,
+    railAlt: 0xfef3c7,
+    pillarColor: 0xb45309,
+    islandTop: 0xc2410c,
+    islandBase: 0x9a3412,
+    treeLeaf: 0x15803d,
+    seaColor: 0xfed7aa,
+    gateColor: 0xfbbf24,
+    beaconColor: 0xf472b6,
+    moteColor: 0xfde047,
+    hemiSky: 0xfed7aa,
+    hemiGround: 0x9a3412,
+    keyColor: 0xffedd5,
+    rimColor: 0xc084fc,
+    rampEmissive: 0xf97316,
+    accentHex: '#fb923c',
+  },
+  {
+    id: 'emerald-alps',
+    name: 'Emerald Alps',
+    isCanyonStyle: false,
+    skyTop: 0x0f766e,
+    skyMid: 0x2dd4bf,
+    skyHorizon: 0xd1fae5,
+    warmGlow: 0xfef9c3,
+    lowerTint: 0x99f6e4,
+    fogColor: 0x99f6e4,
+    fogDensity: 0.0016,
+    sunColor: 0xfef9c3,
+    sunRadius: 30,
+    cloudColor: 0xf0fdf4,
+    cloudEmissive: 0x5eead4,
+    roadTint: 0xf0fdf4,
+    sideColor: 0xecfdf5,
+    undersideColor: 0x475569,
+    safeEdgeColor: 0xd1fae5,
+    railPrimary: 0x10b981,
+    railAlt: 0xf8fafc,
+    pillarColor: 0xcbd5e1,
+    islandTop: 0x10b981,
+    islandBase: 0x64748b,
+    treeLeaf: 0x047857,
+    seaColor: 0xccfbf1,
+    gateColor: 0x34d399,
+    beaconColor: 0xfde047,
+    moteColor: 0xa7f3d0,
+    hemiSky: 0x99f6e4,
+    hemiGround: 0x34d399,
+    keyColor: 0xfefce8,
+    rimColor: 0x2dd4bf,
+    rampEmissive: 0x10b981,
+    accentHex: '#34d399',
+  },
+  {
+    id: 'sakura-dusk',
+    name: 'Sakura Dusk',
+    isCanyonStyle: false,
+    skyTop: 0x581c87,
+    skyMid: 0xec4899,
+    skyHorizon: 0xfbcfe8,
+    warmGlow: 0xfde68a,
+    lowerTint: 0xf5d0fe,
+    fogColor: 0xf9a8d4,
+    fogDensity: 0.00175,
+    sunColor: 0xfef08a,
+    sunRadius: 42,
+    cloudColor: 0xfdf2f8,
+    cloudEmissive: 0xf472b6,
+    roadTint: 0xfce7f3,
+    sideColor: 0xfbcfe8,
+    undersideColor: 0x701a75,
+    safeEdgeColor: 0xfdf2f8,
+    railPrimary: 0xe11d48,
+    railAlt: 0xfce7f3,
+    pillarColor: 0xd8b4fe,
+    islandTop: 0xf472b6,
+    islandBase: 0x6b21a8,
+    treeLeaf: 0xfbcfe8,
+    seaColor: 0xf5d0fe,
+    gateColor: 0xf472b6,
+    beaconColor: 0x67e8f9,
+    moteColor: 0xfbcfe8,
+    hemiSky: 0xfbcfe8,
+    hemiGround: 0xa855f7,
+    keyColor: 0xfff1f2,
+    rimColor: 0xc084fc,
+    rampEmissive: 0xec4899,
+    accentHex: '#f472b6',
+  },
+  {
+    id: 'tropical-atoll',
+    name: 'Coral Atoll',
+    isCanyonStyle: true,
+    skyTop: 0x0369a1,
+    skyMid: 0x06b6d4,
+    skyHorizon: 0xfef08a,
+    warmGlow: 0xfde047,
+    lowerTint: 0x67e8f9,
+    fogColor: 0xa5f3fc,
+    fogDensity: 0.00165,
+    sunColor: 0xfef08a,
+    sunRadius: 34,
+    cloudColor: 0xecfeff,
+    cloudEmissive: 0x67e8f9,
+    roadTint: 0xfef9c3,
+    sideColor: 0xf59e0b,
+    undersideColor: 0x0e7490,
+    safeEdgeColor: 0xfde68a,
+    railPrimary: 0x06b6d4,
+    railAlt: 0xfef08a,
+    pillarColor: 0xfde68a,
+    islandTop: 0xeab308,
+    islandBase: 0xd97706,
+    treeLeaf: 0x16a34a,
+    seaColor: 0x22d3ee,
+    gateColor: 0xfacc15,
+    beaconColor: 0xfb7185,
+    moteColor: 0xfef08a,
+    hemiSky: 0xa5f3fc,
+    hemiGround: 0xfde047,
+    keyColor: 0xfef9c3,
+    rimColor: 0x22d3ee,
+    rampEmissive: 0x06b6d4,
+    accentHex: '#22d3ee',
+  },
+  {
+    id: 'frost-peak',
+    name: 'Frost Peak',
+    isCanyonStyle: false,
+    skyTop: 0x1e3a8a,
+    skyMid: 0x60a5fa,
+    skyHorizon: 0xf0f9ff,
+    warmGlow: 0xe0f2fe,
+    lowerTint: 0xbfdbfe,
+    fogColor: 0xdbeafe,
+    fogDensity: 0.0016,
+    sunColor: 0xf8fafc,
+    sunRadius: 28,
+    cloudColor: 0xf8fafc,
+    cloudEmissive: 0x93c5fd,
+    roadTint: 0xeff6ff,
+    sideColor: 0xe2e8f0,
+    undersideColor: 0x475569,
+    safeEdgeColor: 0xf8fafc,
+    railPrimary: 0x2563eb,
+    railAlt: 0xf8fafc,
+    pillarColor: 0xcbd5e1,
+    islandTop: 0xf1f5f9,
+    islandBase: 0x64748b,
+    treeLeaf: 0x38bdf8,
+    seaColor: 0xdbeafe,
+    gateColor: 0x60a5fa,
+    beaconColor: 0x38bdf8,
+    moteColor: 0xffffff,
+    hemiSky: 0xe0f2fe,
+    hemiGround: 0x93c5fd,
+    keyColor: 0xf0f9ff,
+    rimColor: 0x818cf8,
+    rampEmissive: 0x3b82f6,
+    accentHex: '#60a5fa',
+  },
+];
+
+export function getLevelTheme(worldId: WorldId, level: number): LevelThemeSpec {
+  // Level 1 uses the player's chosen starting world; every level after cycles fresh worlds!
+  if (level <= 1) {
+    return worldId === 'sunset-canyon' ? LEVEL_THEMES[1] : LEVEL_THEMES[0];
+  }
+  const offset = worldId === 'sunset-canyon' ? 1 : 0;
+  return LEVEL_THEMES[(level - 1 + offset) % LEVEL_THEMES.length];
+}
+
+export const WORLDS: ReadonlyArray<WorldSpec> = [
+  {
+    id: 'sky-circuit',
+    name: 'Sky Circuit',
+    subtitle: 'Sunlit clouds & pine islands',
+    accentHex: '#38bdf8',
+    skyTop: 0x0284c7,
+    skyMid: 0x38bdf8,
+    skyHorizon: 0xe0f2fe,
+    fogColor: 0xbae6fd,
+    fogDensity: 0.0017,
+    bgGradient: 'linear-gradient(135deg, #0284c7 0%, #38bdf8 55%, #fde68a 100%)',
+  },
+  {
+    id: 'sunset-canyon',
+    name: 'Sunset Canyon',
+    subtitle: 'Golden mesas & warm dusk',
+    accentHex: '#fb923c',
+    skyTop: 0x4c1d95,
+    skyMid: 0xea580c,
+    skyHorizon: 0xfde68a,
+    fogColor: 0xfdba74,
+    fogDensity: 0.0018,
+    bgGradient: 'linear-gradient(135deg, #4c1d95 0%, #ea580c 58%, #fde047 100%)',
+  },
+];
+
+export function getWorldSpec(id: WorldId): WorldSpec {
+  return WORLDS.find((w) => w.id === id) ?? WORLDS[0];
+}
+
+export interface CarSpec {
+  id: CarId;
+  name: string;
+  tagline: string;
+  price: number;
+  unlockLevel: number;
+  bodyColor: number;
+  stripeColor: number;
+  accentHex: string;
+  topSpeedMultiplier: number;
+  accelMultiplier: number;
+  driftAssist: number;
+  boostPower: number;
+  maxMphDisplay: number;
+  stats: {
+    speed: number;
+    drift: number;
+    boost: number;
+  };
+  ability: CarAbilitySpec;
+}
+
+export type GraphicsQuality = 'low' | 'hd' | 'ultra' | '4k';
+export type FpsTarget = 60 | 120;
+export type ParticleDensity = 'normal' | 'max';
+
+export interface GraphicsSettings {
+  quality: GraphicsQuality;
+  fpsTarget: FpsTarget;
+  shadows: boolean;
+  particles: ParticleDensity;
+  showFps: boolean;
+  autoScale: boolean;
+}
+
+export const DEFAULT_GRAPHICS_SETTINGS: GraphicsSettings = {
+  quality: 'hd',
+  fpsTarget: 120,
+  shadows: true,
+  particles: 'normal',
+  showFps: true,
+  autoScale: true,
+};
+
+export interface QualityPresetSpec {
+  id: GraphicsQuality;
+  label: string;
+  tag: string;
+  description: string;
+  targetPixelRatio: number;
+  shadowMapSize: number;
+  shadowsDefault: boolean;
+  particlesDefault: ParticleDensity;
+  exposure: number;
+  toneBias: number;
+}
+
+export const QUALITY_PRESETS: ReadonlyArray<QualityPresetSpec> = [
+  {
+    id: 'low',
+    label: 'Smooth',
+    tag: 'BATTERY',
+    description: 'Fastest & coolest on older iPads',
+    targetPixelRatio: 1.0,
+    shadowMapSize: 512,
+    shadowsDefault: false,
+    particlesDefault: 'normal',
+    exposure: 1.08,
+    toneBias: 0,
+  },
+  {
+    id: 'hd',
+    label: 'HD',
+    tag: 'BALANCED',
+    description: 'Sharp visuals & silky 120 FPS performance',
+    targetPixelRatio: 1.2,
+    shadowMapSize: 512,
+    shadowsDefault: true,
+    particlesDefault: 'normal',
+    exposure: 1.11,
+    toneBias: 0.02,
+  },
+  {
+    id: 'ultra',
+    label: 'Ultra',
+    tag: 'PRO',
+    description: 'Retina crispness with soft shadows & rich glow',
+    targetPixelRatio: 1.8,
+    shadowMapSize: 1024,
+    shadowsDefault: true,
+    particlesDefault: 'max',
+    exposure: 1.14,
+    toneBias: 0.04,
+  },
+  {
+    id: '4k',
+    label: '4K',
+    tag: 'MAX',
+    description: 'Supersampled 4K edges & cinema shadows',
+    targetPixelRatio: 2.75,
+    shadowMapSize: 2048,
+    shadowsDefault: true,
+    particlesDefault: 'max',
+    exposure: 1.17,
+    toneBias: 0.06,
+  },
+];
+
+export function getQualityPreset(id: GraphicsQuality): QualityPresetSpec {
+  return QUALITY_PRESETS.find((q) => q.id === id) ?? QUALITY_PRESETS[2];
+}
+
+export interface SaveData {
+  coins: number;
+  level: number;
+  mapSeed: number;
+  unlockedCarIds: CarId[];
+  equippedCarId: CarId;
+  unlockedTitleIds: PlayerTitleId[];
+  equippedTitleId: PlayerTitleId;
+  selectedWorldId: WorldId;
+  bestTime: number | null;
+  graphics: GraphicsSettings;
+  driving: DrivingSettings;
+}
+
+export interface TakedownPopup {
+  id: number;
+  label: string;
+  sublabel?: string;
+  tone?: 'gold' | 'cyan' | 'purple' | 'orange' | 'pink' | 'emerald';
+}
+
+export interface TelemetryFrame {
+  steer: number;
+  speedMph: number;
+  driftAngleDeg: number;
+  driftCharge: number;
+  driftCharged: boolean;
+  isDrifting: boolean;
+  boostActive: boolean;
+  boostRemaining: number;
+  hyperSnapActive: boolean;
+  phaseBlinkActive: boolean;
+  driftCombo: number;
+  airborne: boolean;
+  airSpinDeg: number;
+  tiltDeg: number;
+  gear: number;
+  rpmRatio: number;
+  batteryPct: number;
+  kwOutput: number;
+  abilityReadyPct: number;
+  abilityActive: boolean;
+  abilityCooldownSec: number;
+}
+
+export interface RaceRewards {
+  podiumBonus: number;
+  trackCoins: number;
+  takedownCoins: number;
+  trickCoins: number;
+  totalEarned: number;
+}
+
+export interface HudSnapshot {
+  phase: GamePhase;
+  worldId: WorldId;
+  level: number;
+  levelThemeName: string;
+  levelThemeAccent: string;
+  trackStyleName: string;
+  equippedCarId: CarId;
+  garageCarId: CarId;
+  equippedTitleId: PlayerTitleId;
+  unlockedTitleIds: PlayerTitleId[];
+  totalCoins: number;
+  unlockedCarIds: CarId[];
+  position: number;
+  totalCars: number;
+  lap: number;
+  totalLaps: number;
+  lapProgress: number;
+  overallProgress: number;
+  speedMph: number;
+  driftCharge: number;
+  driftCharged: boolean;
+  isDrifting: boolean;
+  boostActive: boolean;
+  boostRemaining: number;
+  hyperSnapActive: boolean;
+  driftCombo: number;
+  takedowns: number;
+  tricks: number;
+  raceCoins: number;
+  raceTime: number;
+  bestTime: number | null;
+  muted: boolean;
+  musicOn: boolean;
+  graphics: GraphicsSettings;
+  driving: DrivingSettings;
+  renderWidth: number;
+  renderHeight: number;
+  renderScalePct: number;
+  fps: number;
+  frameMs: number;
+  isPortrait: boolean;
+  wipeoutReason: string;
+  rewards: RaceRewards;
+}
+
+export interface EngineCallbacks {
+  onHudUpdate: (hud: HudSnapshot) => void;
+  onTelemetry: (t: TelemetryFrame) => void;
+  onPopup: (popup: TakedownPopup) => void;
+  onBoostBurst: (kind: 'boost' | 'snap' | 'trick' | 'fling' | 'blink' | 'hop' | 'ability') => void;
+}
+
+export const CAR_CATALOG: ReadonlyArray<CarSpec> = [
+  {
+    id: 'street-tuner',
+    name: 'Street Tuner',
+    tagline: 'Balanced sport coupe with crisp analog dash',
+    price: 0,
+    unlockLevel: 1,
+    bodyColor: 0xff2442,
+    stripeColor: 0xffffff,
+    accentHex: '#f97316',
+    topSpeedMultiplier: 1.0,
+    accelMultiplier: 1.0,
+    driftAssist: 0.78,
+    boostPower: 1.0,
+    maxMphDisplay: 176,
+    stats: { speed: 60, drift: 80, boost: 65 },
+    ability: {
+      id: 'quick-kick',
+      name: 'Quick Kick',
+      shortLabel: 'KICK',
+      description: 'Short 0.9s speed burst to exit tight corners cleanly.',
+      cooldownSec: 9,
+      durationSec: 0.9,
+      colorHex: '#f97316',
+    },
+  },
+  {
+    id: 'muscle-charger',
+    name: 'Muscle Charger',
+    tagline: 'V8 wide-body fastback with chrome twin dials',
+    price: 250,
+    unlockLevel: 1,
+    bodyColor: 0xf97316,
+    stripeColor: 0x111827,
+    accentHex: '#fbbf24',
+    topSpeedMultiplier: 1.07,
+    accelMultiplier: 1.1,
+    driftAssist: 0.74,
+    boostPower: 1.08,
+    maxMphDisplay: 194,
+    stats: { speed: 68, drift: 74, boost: 72 },
+    ability: {
+      id: 'torque-shove',
+      name: 'Torque Shove',
+      shortLabel: 'SHOVE',
+      description: 'Nudges nearby rivals sideways with a brief V8 surge.',
+      cooldownSec: 10,
+      durationSec: 0.7,
+      colorHex: '#fbbf24',
+    },
+  },
+  {
+    id: 'cyber-electric',
+    name: 'Cyber Electric',
+    tagline: 'Holographic EV hypercar with yoke & kW bar',
+    price: 650,
+    unlockLevel: 2,
+    bodyColor: 0x06b6d4,
+    stripeColor: 0x0f172a,
+    accentHex: '#22d3ee',
+    topSpeedMultiplier: 1.14,
+    accelMultiplier: 1.24,
+    driftAssist: 0.82,
+    boostPower: 1.16,
+    maxMphDisplay: 212,
+    stats: { speed: 75, drift: 83, boost: 79 },
+    ability: {
+      id: 'volt-regen',
+      name: 'Volt Regen',
+      shortLabel: 'VOLT',
+      description: 'Adds +55% instant drift charge toward your next boost.',
+      cooldownSec: 10,
+      durationSec: 0.5,
+      colorHex: '#22d3ee',
+    },
+  },
+  {
+    id: 'delivery-pickup',
+    name: 'Delivery Pickup',
+    tagline: 'Lifted turbo utility rig with tilt cluster',
+    price: 1100,
+    unlockLevel: 3,
+    bodyColor: 0x22c55e,
+    stripeColor: 0xf8fafc,
+    accentHex: '#4ade80',
+    topSpeedMultiplier: 1.2,
+    accelMultiplier: 1.18,
+    driftAssist: 0.8,
+    boostPower: 1.22,
+    maxMphDisplay: 226,
+    stats: { speed: 79, drift: 79, boost: 82 },
+    ability: {
+      id: 'bumper-guard',
+      name: 'Bumper Guard',
+      shortLabel: 'GUARD',
+      description: 'Steadies the chassis and cuts bump knockback for 3s.',
+      cooldownSec: 12,
+      durationSec: 3.0,
+      colorHex: '#4ade80',
+    },
+  },
+  {
+    id: 'apex-formula',
+    name: 'Apex Formula',
+    tagline: 'Open-wheel sky racer with carbon wings & DRS',
+    price: 1750,
+    unlockLevel: 4,
+    bodyColor: 0xe11d48,
+    stripeColor: 0xfde047,
+    accentHex: '#fb7185',
+    topSpeedMultiplier: 1.26,
+    accelMultiplier: 1.3,
+    driftAssist: 0.84,
+    boostPower: 1.27,
+    maxMphDisplay: 238,
+    stats: { speed: 84, drift: 86, boost: 85 },
+    ability: {
+      id: 'drs-flap',
+      name: 'DRS Flap',
+      shortLabel: 'DRS',
+      description: 'Opens rear aero for +14% straight-line speed for 2s.',
+      cooldownSec: 11,
+      durationSec: 2.0,
+      colorHex: '#fb7185',
+    },
+  },
+  {
+    id: 'starlight-gt',
+    name: 'Starlight GT',
+    tagline: 'Violet-gold plasma hyper-GT with halo lights',
+    price: 2500,
+    unlockLevel: 5,
+    bodyColor: 0x7c3aed,
+    stripeColor: 0xfacc15,
+    accentHex: '#c084fc',
+    topSpeedMultiplier: 1.31,
+    accelMultiplier: 1.34,
+    driftAssist: 0.86,
+    boostPower: 1.32,
+    maxMphDisplay: 250,
+    stats: { speed: 88, drift: 88, boost: 88 },
+    ability: {
+      id: 'star-blink',
+      name: 'Star Blink',
+      shortLabel: 'BLINK',
+      description: 'Smooth +16m forward ghost hop through tight traffic.',
+      cooldownSec: 13,
+      durationSec: 0.55,
+      colorHex: '#c084fc',
+    },
+  },
+  {
+    id: 'phantom-drift',
+    name: 'Phantom Drift',
+    tagline: 'Stealth V-tail wedge with mint plasma splitters',
+    price: 3400,
+    unlockLevel: 6,
+    bodyColor: 0x0f766e,
+    stripeColor: 0x5eead4,
+    accentHex: '#2dd4bf',
+    topSpeedMultiplier: 1.34,
+    accelMultiplier: 1.36,
+    driftAssist: 0.89,
+    boostPower: 1.33,
+    maxMphDisplay: 256,
+    stats: { speed: 90, drift: 94, boost: 89 },
+    ability: {
+      id: 'micro-slip',
+      name: 'Micro-Slip',
+      shortLabel: 'SLIP',
+      description: 'Glides through bumps cleanly with extra corner grip (1.8s).',
+      cooldownSec: 11,
+      durationSec: 1.8,
+      colorHex: '#2dd4bf',
+    },
+  },
+  {
+    id: 'magma-buggy',
+    name: 'Magma Buggy',
+    tagline: 'Volcanic roll-cage interceptor with glowing core',
+    price: 4500,
+    unlockLevel: 7,
+    bodyColor: 0x1e293b,
+    stripeColor: 0xf97316,
+    accentHex: '#fb923c',
+    topSpeedMultiplier: 1.36,
+    accelMultiplier: 1.39,
+    driftAssist: 0.87,
+    boostPower: 1.36,
+    maxMphDisplay: 262,
+    stats: { speed: 92, drift: 91, boost: 93 },
+    ability: {
+      id: 'thermal-hop',
+      name: 'Thermal Hop',
+      shortLabel: 'HOP',
+      description: 'Pops up for quick spins or cliff saves with a 0.6s push.',
+      cooldownSec: 10,
+      durationSec: 0.6,
+      colorHex: '#fb923c',
+    },
+  },
+  {
+    id: 'aurora-valkyrie',
+    name: 'Aurora Valkyrie',
+    tagline: 'Pearl Le Mans prototype with shark fin & cyan wing',
+    price: 5800,
+    unlockLevel: 8,
+    bodyColor: 0xe2e8f0,
+    stripeColor: 0x06b6d4,
+    accentHex: '#38bdf8',
+    topSpeedMultiplier: 1.39,
+    accelMultiplier: 1.41,
+    driftAssist: 0.9,
+    boostPower: 1.38,
+    maxMphDisplay: 268,
+    stats: { speed: 95, drift: 95, boost: 94 },
+    ability: {
+      id: 'slipstream',
+      name: 'Slipstream',
+      shortLabel: 'DRAFT',
+      description: 'Clean +15% aero speed glide along straights for 2.2s.',
+      cooldownSec: 12,
+      durationSec: 2.2,
+      colorHex: '#38bdf8',
+    },
+  },
+  {
+    id: 'solaris-ronin',
+    name: 'Solaris Ronin',
+    tagline: 'Crimson-gold blade aero GT with dual jet cans',
+    price: 7200,
+    unlockLevel: 10,
+    bodyColor: 0x991b1b,
+    stripeColor: 0xfacc15,
+    accentHex: '#f59e0b',
+    topSpeedMultiplier: 1.42,
+    accelMultiplier: 1.43,
+    driftAssist: 0.91,
+    boostPower: 1.41,
+    maxMphDisplay: 274,
+    stats: { speed: 97, drift: 96, boost: 97 },
+    ability: {
+      id: 'surge-pulse',
+      name: 'Surge Pulse',
+      shortLabel: 'PULSE',
+      description: 'Small golden ring nudges close rivals and gives 0.8s boost.',
+      cooldownSec: 11,
+      durationSec: 0.8,
+      colorHex: '#f59e0b',
+    },
+  },
+  {
+    id: 'celestial-apex',
+    name: 'Celestial Apex',
+    tagline: 'Sapphire-gold reactor hypercar with hovering ring',
+    price: 9000,
+    unlockLevel: 12,
+    bodyColor: 0x1d4ed8,
+    stripeColor: 0xfde047,
+    accentHex: '#fde047',
+    topSpeedMultiplier: 1.45,
+    accelMultiplier: 1.46,
+    driftAssist: 0.92,
+    boostPower: 1.43,
+    maxMphDisplay: 280,
+    stats: { speed: 100, drift: 98, boost: 99 },
+    ability: {
+      id: 'magnet-pull',
+      name: 'Magnet Pull',
+      shortLabel: 'MAGNET',
+      description: 'Gently pulls nearby coins in & trims drift charge by 10%.',
+      cooldownSec: 13,
+      durationSec: 4.0,
+      colorHex: '#fde047',
+    },
+  },
+];
+
+export const RIVAL_COLORS: ReadonlyArray<{ name: string; hex: number; stripe: number }> = [
+  { name: 'Volt Orange', hex: 0xff6b1a, stripe: 0xfff7ed },
+  { name: 'Acid Lime', hex: 0x84cc16, stripe: 0xf7fee7 },
+  { name: 'Sunburst', hex: 0xfacc15, stripe: 0x1e293b },
+  { name: 'Cobalt Violet', hex: 0x7c3aed, stripe: 0xf5f3ff },
+  { name: 'Turbo Cyan', hex: 0x06b6d4, stripe: 0xecfeff },
+];
+
+export const TOTAL_LAPS = 2;
+export const DRIFT_CHARGE_TIME = 1.3;
+export const BOOST_DURATION = 1.5;
+export const HYPER_SNAP_WINDOW = 0.25;
+export const HYPER_SNAP_DURATION = 1.15;
+
+export function getCarSpec(id: CarId): CarSpec {
+  return CAR_CATALOG.find((c) => c.id === id) ?? CAR_CATALOG[0];
+}
+
+// --- TRICK & GLITCH FIELD GUIDE CATALOG ---
+export type GuideCategory = 'trick' | 'glitch';
+export type GuideDemoId =
+  | 'spin-360'
+  | 'tornado-720'
+  | 'barrel-roll'
+  | 'drift-combo'
+  | 'hyper-snap'
+  | 'curb-launch'
+  | 'sky-fling'
+  | 'phase-blink'
+  | 'mega-hop';
+
+export interface GuideEntry {
+  id: GuideDemoId;
+  category: GuideCategory;
+  name: string;
+  reward: string;
+  difficulty: 'Easy' | 'Medium' | 'Pro';
+  accent: string;
+  summary: string;
+  steps: string[];
+  proTip: string;
+}
+
+export const GUIDE_ENTRIES: ReadonlyArray<GuideEntry> = [
+  {
+    id: 'spin-360',
+    category: 'trick',
+    name: '360° Spin',
+    reward: '+25 Coins & Mini-Boost',
+    difficulty: 'Easy',
+    accent: '#facc15',
+    summary: 'Complete a full flat spin in mid-air after launching off any ramp or curb.',
+    steps: [
+      'Hit either jump ramp (or trigger a Curb-Launch) to catch air.',
+      'Hold the steering wheel left or right while flying.',
+      'Let the car rotate 360° and land straight on the asphalt.',
+    ],
+    proTip: 'Works great off the two glowing chevron sky ramps!',
+  },
+  {
+    id: 'tornado-720',
+    category: 'trick',
+    name: '720° Tornado',
+    reward: '+45 Coins & Big Boost',
+    difficulty: 'Medium',
+    accent: '#38bdf8',
+    summary: 'Spin TWICE in a single jump for a roaring sky vortex payout.',
+    steps: [
+      'Boost right as you hit a jump ramp (or trigger Sky Fling!).',
+      'Pin the steering wheel full left or full right immediately.',
+      'Hold it all the way through two full 360° rotations.',
+    ],
+    proTip: 'Combine with Sky Fling for effortless huge air time.',
+  },
+  {
+    id: 'barrel-roll',
+    category: 'trick',
+    name: 'Sky Barrel Roll',
+    reward: '+35 Coins & Air Boost',
+    difficulty: 'Medium',
+    accent: '#f472b6',
+    summary: 'Flip your car sideways 360° like a jet fighter in mid-air.',
+    steps: [
+      'Catch big air off a jump ramp, Curb-Launch, or Mega-Hop.',
+      'Quickly flick the wheel Left → Right → Left while airborne.',
+      'The car locks into a glossy horizontal barrel roll flip!',
+    ],
+    proTip: 'You can even trigger it right after a quick 360° spin.',
+  },
+  {
+    id: 'drift-combo',
+    category: 'trick',
+    name: 'Drift Combo ×3',
+    reward: '+30 Coins per chain',
+    difficulty: 'Easy',
+    accent: '#fb923c',
+    summary: 'Chain charged drifts back-to-back without losing your boost flow.',
+    steps: [
+      'Hold a drift until your boost bar glows cyan, then release.',
+      'Within 2.5 seconds, steer into another drift and charge again.',
+      'Hit a ×3 chain (or higher!) to trigger bonus coins & sparks.',
+    ],
+    proTip: 'Faster cars charge drift slightly quicker around wide sweepers.',
+  },
+  {
+    id: 'hyper-snap',
+    category: 'glitch',
+    name: 'HYPER-SNAP',
+    reward: 'Speed Cap Break (1.58×)',
+    difficulty: 'Medium',
+    accent: '#c084fc',
+    summary: 'Cancel the recovery of a drift boost into a purple supersonic snake burst.',
+    steps: [
+      'Charge a full drift boost until your tail flames turn blue/orange.',
+      'Release the wheel straight to trigger the boost.',
+      'Within 0.25s, flick the wheel sharply the OPPOSITE direction.',
+    ],
+    proTip: 'Watch for electric purple exhaust flames & shockwave rings!',
+  },
+  {
+    id: 'curb-launch',
+    category: 'glitch',
+    name: 'Curb-Launch',
+    reward: 'Hidden Corner Jump',
+    difficulty: 'Easy',
+    accent: '#22d3ee',
+    summary: 'Compress your suspension on inner corner curbs to launch into the sky.',
+    steps: [
+      'Trigger a drift boost heading into any curved corner.',
+      'Hug the inner red-and-white (or orange/cream) painted curb edge.',
+      'Your car squashes down and pops straight up like a secret ramp!',
+    ],
+    proTip: 'Great setup to pull off mid-air 360s away from the two ramps.',
+  },
+  {
+    id: 'sky-fling',
+    category: 'glitch',
+    name: 'Sky Fling',
+    reward: 'Slingshot Air Warp +20',
+    difficulty: 'Pro',
+    accent: '#f472b6',
+    summary: 'Glitch-launch yourself skyrocketing down the track like a catapult.',
+    steps: [
+      'Have a Boost or HYPER-SNAP active.',
+      'EITHER hit a jump ramp at full steering lock (Left or Right),',
+      'OR side-swipe straight into a rival car at full boost speed!',
+    ],
+    proTip: 'Launches you sky-high with magenta shockwaves—easy 720° Tornado!',
+  },
+  {
+    id: 'phase-blink',
+    category: 'glitch',
+    name: 'Phase Blink',
+    reward: 'Ghost Forward Warp',
+    difficulty: 'Pro',
+    accent: '#67e8f9',
+    summary: 'Turn holographic and teleport straight forward right through rival cars.',
+    steps: [
+      'Be boosting on any straight section of track (wheels grounded).',
+      'Quickly double-flick the wheel: Left → Right (or Right → Left) in 0.3s.',
+      'Your car turns translucent cyan and blinks forward +32 meters!',
+    ],
+    proTip: 'Use it right before the checkered arch to steal 1st place!',
+  },
+  {
+    id: 'mega-hop',
+    category: 'glitch',
+    name: 'Mega-Hop Bounce',
+    reward: 'Chained Bunny-Hops',
+    difficulty: 'Medium',
+    accent: '#4ade80',
+    summary: 'Turn every landing into a super-elastic upward spring bounce.',
+    steps: [
+      'Land flat on the track from any jump ramp or Curb-Launch.',
+      'Within 0.35s of touching down, sharply flick the steering wheel.',
+      'Your suspension rebounds you straight back into the sky!',
+    ],
+    proTip: 'Chain hops down a straightaway to stack tricks & grab air coins.',
+  },
+];

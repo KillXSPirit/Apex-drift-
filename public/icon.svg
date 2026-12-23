@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="55%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+    <linearGradient id="car" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff3b5c" />
+      <stop offset="100%" stop-color="#e11d48" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#sky)" />
+  <path d="M-20 430 Q180 260 532 230 L532 390 Q240 420 120 530 Z" fill="#1e293b" />
+  <path d="M20 438 Q195 292 520 260" stroke="#fbbf24" stroke-width="10" stroke-dasharray="28 24" fill="none" stroke-linecap="round" />
+  <path d="M128 380 Q168 338 220 315" stroke="#0f172a" stroke-width="16" fill="none" stroke-linecap="round" opacity="0.65" />
+  <path d="M168 408 Q210 362 260 338" stroke="#0f172a" stroke-width="16" fill="none" stroke-linecap="round" opacity="0.65" />
+  <g transform="translate(262 276) rotate(-24)">
+    <ellipse cx="-122" cy="18" rx="48" ry="18" fill="#38bdf8" opacity="0.95" />
+    <ellipse cx="-112" cy="18" rx="28" ry="11" fill="#fde047" />
+    <rect x="-86" y="-42" width="176" height="84" rx="24" fill="url(#car)" />
+    <rect x="-42" y="-30" width="94" height="60" rx="14" fill="#0f172a" />
+    <rect x="-26" y="-22" width="52" height="44" rx="8" fill="#38bdf8" opacity="0.85" />
+    <rect x="-94" y="-48" width="22" height="96" rx="8" fill="#111827" />
+    <rect x="66" y="-34" width="18" height="20" rx="4" fill="#fef08a" />
+    <rect x="66" y="14" width="18" height="20" rx="4" fill="#fef08a" />
+    <rect x="-90" y="-32" width="8" height="18" rx="3" fill="#ff1e42" />
+    <rect x="-90" y="14" width="8" height="18" rx="3" fill="#ff1e42" />
+  </g>
+</svg>

@@ -22,25 +22,27 @@ interface ShockRing {
   age: number;
   life: number;
   maxScale: number;
+  riseSpeed: number;
 }
 
 export class EffectsPool {
   public readonly group = new THREE.Group();
 
-  // Tire skid marks (InstancedMesh ring buffer of flat dark quads)
+  // Tire skid marks (InstancedMesh ring buffer of flat dark quads — batched 1 upload/frame)
   private readonly maxSkids = 340;
   private skidMesh: THREE.InstancedMesh;
   private skidCursor = 0;
+  private skidsDirty = false;
 
   // Smoke & spark particles (InstancedMesh of low-poly icosahedrons)
-  private readonly maxParticles = 210;
+  private readonly maxParticles = 280;
   private particleMesh: THREE.InstancedMesh;
   private particles: SmokeParticle[] = [];
   private particleCursor = 0;
   private particleColorsDirty = false;
 
-  // Shockwave rings pool for tricks, glitches & victory effects
-  private readonly maxRings = 14;
+  // Shockwave rings pool for tricks, glitches & tilted victory halo effects
+  private readonly maxRings = 24;
   private rings: ShockRing[] = [];
   private ringCursor = 0;
   private ringGeo: THREE.TorusGeometry;
@@ -146,7 +148,7 @@ export class EffectsPool {
       const mesh = new THREE.Mesh(this.ringGeo, mat);
       mesh.visible = false;
       this.group.add(mesh);
-      this.rings.push({ active: false, mesh, mat, age: 0, life: 0.5, maxScale: 6 });
+      this.rings.push({ active: false, mesh, mat, age: 0, life: 0.5, maxScale: 6, riseSpeed: 1.4 });
     }
   }
 
@@ -173,7 +175,7 @@ export class EffectsPool {
     this.dummy.updateMatrix();
 
     this.skidMesh.setMatrixAt(this.skidCursor, this.dummy.matrix);
-    this.skidMesh.instanceMatrix.needsUpdate = true;
+    this.skidsDirty = true;
     this.skidCursor = (this.skidCursor + 1) % this.maxSkids;
   }
 
@@ -248,35 +250,63 @@ export class EffectsPool {
     if (count > 0) this.particleColorsDirty = true;
   }
 
-  public spawnRing(x: number, y: number, z: number, colorHex: number, maxScale = 6.8): void {
+  public spawnRing(
+    x: number,
+    y: number,
+    z: number,
+    colorHex: number,
+    maxScale = 6.8,
+    tiltX = 0,
+    tiltZ = 0,
+    life = 0.48,
+    riseSpeed = 1.4,
+  ): void {
     const r = this.rings[this.ringCursor];
     this.ringCursor = (this.ringCursor + 1) % this.maxRings;
     r.active = true;
     r.age = 0;
-    r.life = 0.48;
+    r.life = life;
     r.maxScale = maxScale;
+    r.riseSpeed = riseSpeed;
     r.mat.color.setHex(colorHex);
-    r.mat.opacity = 0.92;
+    r.mat.opacity = 0.94;
     r.mesh.position.set(x, y + 0.55, z);
+    r.mesh.rotation.set(tiltX, 0, tiltZ);
     r.mesh.scale.setScalar(0.5);
     r.mesh.visible = true;
   }
 
   public spawnWinEffect(x: number, y: number, z: number, spec: WinEffectSpec): void {
-    const colors = spec.colors.length > 0 ? spec.colors : [0xfde047];
+    const colors = spec.colors.length > 0 ? spec.colors : [0xfde047, 0x38bdf8, 0xe879f9];
+    // 1. Expanding horizontal championship shockwaves
     for (let i = 0; i < spec.ringCount; i++) {
       const hex = colors[i % colors.length];
-      this.spawnRing(x, y + i * 0.75, z, hex, 6.2 + i * 1.9);
-      const last = this.rings[(this.ringCursor - 1 + this.maxRings) % this.maxRings];
-      last.life = 0.72 + i * 0.14;
+      this.spawnRing(x, y + i * 0.72, z, hex, 7.6 + i * 2.2, 0, 0, 0.92 + i * 0.16, 2.2);
     }
-    const perColor = Math.max(6, Math.floor(spec.burstCount / colors.length));
+    // 2. Dramatic tilted 3D plasma halo rings criss-crossing the car
+    const haloCount = spec.rarity === 'celestial' ? 3 : spec.rarity === 'mythic' ? 2 : 1;
+    for (let h = 0; h < haloCount; h++) {
+      const hex = colors[(h + 1) % colors.length];
+      const tiltX = (h % 2 === 0 ? 1 : -1) * (0.58 + h * 0.18);
+      const tiltZ = (h % 2 === 0 ? -1 : 1) * 0.44;
+      this.spawnRing(x, y + 1.4, z, hex, 6.2 + h * 1.4, tiltX, tiltZ, 1.05, 1.8);
+    }
+    // 3. Central star fountain + twin flanking firework bursts!
+    const perColor = Math.max(7, Math.floor(spec.burstCount / colors.length));
     for (let i = 0; i < colors.length; i++) {
-      this.spawnBurst(x, y + 0.8 + i * 0.4, z, perColor, colors[i]);
+      const angle = (i / Math.max(1, colors.length)) * Math.PI * 2;
+      const fxX = x + Math.cos(angle) * 2.6;
+      const fxZ = z + Math.sin(angle) * 2.6;
+      this.spawnBurst(fxX, y + 1.2 + i * 0.45, fxZ, perColor, colors[i]);
     }
   }
 
   public update(dt: number): void {
+    if (this.skidsDirty) {
+      this.skidMesh.instanceMatrix.needsUpdate = true;
+      this.skidsDirty = false;
+    }
+
     let anyChanged = false;
     for (let i = 0; i < this.maxParticles; i++) {
       const p = this.particles[i];
@@ -286,9 +316,7 @@ export class EffectsPool {
       p.age += dt;
       if (p.age >= p.life) {
         p.active = false;
-        this.dummy.scale.set(0, 0, 0);
-        this.dummy.updateMatrix();
-        this.particleMesh.setMatrixAt(i, this.dummy.matrix);
+        this.particleMesh.setMatrixAt(i, this._zeroMat);
         continue;
       }
 
@@ -296,8 +324,9 @@ export class EffectsPool {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      p.vx *= 1 - 1.8 * dt;
-      p.vz *= 1 - 1.8 * dt;
+      const drag = 1 - 1.8 * dt;
+      p.vx *= drag;
+      p.vz *= drag;
 
       const scaleCurve = t < 0.28 ? 0.5 + (t / 0.28) * 1.15 : 1.65 * (1 - (t - 0.28) / 0.72);
       const s = Math.max(0.01, p.size * scaleCurve);
@@ -329,8 +358,11 @@ export class EffectsPool {
       const t = r.age / r.life;
       const easeOut = 1 - Math.pow(1 - t, 3);
       r.mesh.scale.setScalar(0.5 + easeOut * r.maxScale);
-      r.mat.opacity = 0.92 * (1 - t);
-      r.mesh.position.y += dt * 1.4;
+      r.mat.opacity = 0.94 * (1 - t);
+      r.mesh.position.y += dt * r.riseSpeed;
+      if (r.mesh.rotation.x !== 0 || r.mesh.rotation.z !== 0) {
+        r.mesh.rotation.y += dt * 1.6;
+      }
     }
   }
 

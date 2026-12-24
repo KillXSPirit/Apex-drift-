@@ -27,9 +27,9 @@ export default defineConfig(() => {
           short_name: 'Apex Drift',
           description:
             'Vibrant low-poly 3D arcade drifting game designed for 120 FPS touch play on iPad and desktop.',
-          theme_color: '#0ea5e9',
-          background_color: '#0ea5e9',
-          display: 'fullscreen',
+          theme_color: '#020617',
+          background_color: '#020617',
+          display: 'standalone',
           orientation: 'any',
           start_url: base,
           scope: base,

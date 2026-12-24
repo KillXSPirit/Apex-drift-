@@ -1,6 +1,34 @@
-import React from 'react';
-import { ArrowLeft, BookOpen, Check, Coins, Lock } from 'lucide-react';
-import { CAR_CATALOG, CarId, getCarSpec, getPlayerTitle, PlayerTitleId } from '../game/types';
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  BookOpen,
+  Camera,
+  Check,
+  Coins,
+  Gauge,
+  Lock,
+  Palette,
+  Sliders,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
+import {
+  CAR_CATALOG,
+  CarCustomization,
+  CarId,
+  CarSpoilerMode,
+  CarStance,
+  CarUpgrades,
+  computeEffectiveCarStats,
+  DEFAULT_CAR_CUSTOMIZATION,
+  GarageCameraPreset,
+  getCarSpec,
+  getPlayerTitle,
+  PAINT_SWATCHES,
+  PlayerTitleId,
+  RIM_SWATCHES,
+  UPGRADE_META,
+} from '../game/types';
 
 interface GarageOverlayProps {
   selectedCarId: CarId;
@@ -9,24 +37,69 @@ interface GarageOverlayProps {
   unlockedCarIds: CarId[];
   totalCoins: number;
   playerLevel: number;
+  carCustomizations: Partial<Record<CarId, CarCustomization>>;
+  cameraPreset: GarageCameraPreset;
   onSelectCar: (id: CarId) => void;
   onBuyOrEquip: (id: CarId) => void;
+  onCameraPreset: (preset: GarageCameraPreset) => void;
+  onCustomizeCar: (carId: CarId, patch: Partial<Omit<CarCustomization, 'upgrades'>>) => void;
+  onBuyUpgrade: (carId: CarId, key: keyof CarUpgrades) => { ok: boolean; message: string };
   onOpenTricks: () => void;
   onClose: () => void;
 }
 
-const StatBar: React.FC<{ label: string; value: number; color: string }> = ({ label, value, color }) => (
-  <div className="flex items-center gap-2.5 text-xs font-semibold">
-    <span className="w-12 text-slate-300">{label}</span>
-    <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/12">
-      <div
-        className="h-full rounded-full transition-[width] duration-200"
-        style={{ width: `${value}%`, backgroundColor: color }}
-      />
+const StatBar: React.FC<{
+  label: string;
+  baseValue: number;
+  effectiveValue: number;
+  previewValue?: number;
+  color: string;
+}> = ({ label, baseValue, effectiveValue, previewValue, color }) => {
+  const shown = previewValue ?? effectiveValue;
+  const gain = shown - baseValue;
+  return (
+    <div className="flex items-center gap-2.5 text-xs font-semibold">
+      <span className="w-12 text-slate-300">{label}</span>
+      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-white/12">
+        <div
+          className="absolute inset-y-0 left-0 rounded-full opacity-45"
+          style={{ width: `${baseValue}%`, backgroundColor: color }}
+        />
+        <div
+          className="relative h-full rounded-full transition-[width] duration-250"
+          style={{ width: `${shown}%`, backgroundColor: color }}
+        />
+      </div>
+      <span className="font-display tabular-nums w-12 text-right text-white">
+        {shown}
+        {gain > 0 && (
+          <span className="ml-0.5 text-[10px] font-bold text-emerald-300">+{gain}</span>
+        )}
+      </span>
     </div>
-    <span className="font-display tabular-nums w-8 text-right text-white">{value}</span>
-  </div>
-);
+  );
+};
+
+const CAMERA_PRESETS: ReadonlyArray<{ id: GarageCameraPreset; label: string }> = [
+  { id: 'overview', label: 'Orbit' },
+  { id: 'front', label: 'Front' },
+  { id: 'rear', label: 'Rear' },
+  { id: 'wheels', label: 'Wheels' },
+];
+
+const STANCE_OPTIONS: ReadonlyArray<{ id: CarStance; label: string; desc: string }> = [
+  { id: 'stock', label: 'Stock', desc: 'Balanced' },
+  { id: 'lowered', label: 'Lowered', desc: 'Sport drop' },
+  { id: 'slammed', label: 'Slammed', desc: 'Wide camber' },
+  { id: 'lifted', label: 'Lifted', desc: 'High clearance' },
+];
+
+const SPOILER_OPTIONS: ReadonlyArray<{ id: CarSpoilerMode; label: string }> = [
+  { id: 'stock', label: 'Stock Wing' },
+  { id: 'carbon', label: 'Carbon GT' },
+  { id: 'tall', label: 'Hyper Wing' },
+  { id: 'none', label: 'Clean Deck' },
+];
 
 export const GarageOverlay: React.FC<GarageOverlayProps> = ({
   selectedCarId,
@@ -35,11 +108,20 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
   unlockedCarIds,
   totalCoins,
   playerLevel,
+  carCustomizations,
+  cameraPreset,
   onSelectCar,
   onBuyOrEquip,
+  onCameraPreset,
+  onCustomizeCar,
+  onBuyUpgrade,
   onOpenTricks,
   onClose,
 }) => {
+  const [subTab, setSubTab] = useState<'overview' | 'paint' | 'stance' | 'upgrades'>('overview');
+  const [upgradeToast, setUpgradeToast] = useState<{ ok: boolean; text: string; seq: number } | null>(null);
+  const [hoveredUpgrade, setHoveredUpgrade] = useState<keyof CarUpgrades | null>(null);
+
   const spec = getCarSpec(selectedCarId);
   const titleSpec = getPlayerTitle(equippedTitleId);
   const isUnlocked = unlockedCarIds.includes(spec.id);
@@ -48,14 +130,46 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
   const canAfford = totalCoins >= spec.price;
   const canBuy = levelMet && canAfford;
 
+  const custom: CarCustomization = carCustomizations[spec.id] ?? DEFAULT_CAR_CUSTOMIZATION;
+  const effectiveStats = computeEffectiveCarStats(spec, custom);
+
+  const previewStats = hoveredUpgrade && custom.upgrades[hoveredUpgrade] < 3
+    ? computeEffectiveCarStats(spec, {
+        ...custom,
+        upgrades: {
+          ...custom.upgrades,
+          [hoveredUpgrade]: custom.upgrades[hoveredUpgrade] + 1,
+        },
+      })
+    : undefined;
+
+  const handleUpgrade = (key: keyof CarUpgrades) => {
+    const res = onBuyUpgrade(spec.id, key);
+    setUpgradeToast({ ok: res.ok, text: res.message, seq: Date.now() });
+  };
+
+  const handleTabSelect = (next: 'overview' | 'paint' | 'stance' | 'upgrades') => {
+    setSubTab(next);
+    if (next === 'paint') onCameraPreset('front');
+    else if (next === 'stance') onCameraPreset('wheels');
+    else if (next === 'overview') onCameraPreset('overview');
+  };
+
+  const subTabs = [
+    { id: 'overview', label: 'Overview', icon: Gauge },
+    { id: 'paint', label: 'Paint & Rims', icon: Palette },
+    { id: 'stance', label: 'Stance & Wing', icon: Sliders },
+    { id: 'upgrades', label: 'Upgrades', icon: Wrench },
+  ] as const;
+
   return (
-    <div className="safe-top safe-bottom safe-x pointer-events-none fixed inset-0 z-30 flex flex-col justify-between py-3 sm:py-4">
-      {/* Top Bar: Back + Tricks Book + Title + Level + Coin Balance */}
+    <div className="safe-top safe-bottom safe-x pointer-events-none fixed inset-0 z-30 flex flex-col justify-between py-2.5 sm:py-4">
+      {/* Top Bar: Back + Tricks + Title + Level + Coin Balance */}
       <div className="flex items-center justify-between gap-1.5 sm:gap-2.5">
         <button
           type="button"
           onClick={onClose}
-          className="pointer-events-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-950/78 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 transition hover:bg-slate-900 active:scale-95 sm:min-h-[44px] sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm"
+          className="pointer-events-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-950/82 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 transition hover:bg-slate-900 active:scale-95 sm:min-h-[44px] sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm"
         >
           <ArrowLeft className="h-4 w-4" />
           Back
@@ -71,57 +185,78 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
           <button
             type="button"
             onClick={onOpenTricks}
-            className="pointer-events-auto inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-slate-950/78 px-2.5 py-1.5 text-[11px] font-extrabold tracking-wide text-amber-300 ring-1 ring-amber-400/35 transition hover:bg-slate-900 active:scale-95 sm:min-h-[44px] sm:rounded-2xl sm:px-3.5 sm:py-2 sm:text-xs"
+            className="pointer-events-auto inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-slate-950/82 px-2.5 py-1.5 text-[11px] font-extrabold tracking-wide text-amber-300 ring-1 ring-amber-400/35 transition hover:bg-slate-900 active:scale-95 sm:min-h-[44px] sm:rounded-2xl sm:px-3.5 sm:py-2 sm:text-xs"
           >
             <BookOpen className="h-4 w-4" />
             <span className="hidden sm:inline">TRICKS</span>
           </button>
-          <div className="flex items-center rounded-xl bg-slate-950/80 px-2.5 py-2 text-sky-300 ring-1 ring-sky-400/35 sm:rounded-2xl sm:px-3.5">
+          <div className="flex items-center rounded-xl bg-slate-950/84 px-2.5 py-2 text-sky-300 ring-1 ring-sky-400/35 sm:rounded-2xl sm:px-3.5">
             <span className="font-display tabular-nums text-xs font-extrabold leading-none sm:text-sm">
               LV.{playerLevel}
             </span>
           </div>
-          <div className="flex items-center gap-1.5 rounded-xl bg-slate-950/80 px-2.5 py-2 text-amber-300 ring-1 ring-amber-400/35 sm:gap-2 sm:rounded-2xl sm:px-4">
+          <div className="flex items-center gap-1.5 rounded-xl bg-slate-950/84 px-2.5 py-2 text-amber-300 ring-1 ring-amber-400/45 sm:gap-2 sm:rounded-2xl sm:px-4">
             <Coins className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             <span className="font-display tabular-nums text-sm font-extrabold leading-none sm:text-lg">
-              {totalCoins}
+              {totalCoins.toLocaleString()}
             </span>
           </div>
         </div>
       </div>
 
-      {/* Subtle swipe hint in open upper zone */}
-      <div
-        className="pointer-events-none mx-auto mb-auto mt-3 text-xs font-semibold tracking-wide text-white/90"
-        style={{ textShadow: '0 2px 10px rgba(15,23,42,0.7)' }}
-      >
-        Swipe turntable to inspect car
+      {/* Camera Preset Bar floating cleanly in upper showcase zone */}
+      <div className="pointer-events-auto mx-auto mb-auto mt-2.5 flex items-center gap-1 rounded-2xl bg-slate-950/76 p-1 ring-1 ring-white/15 shadow-lg sm:mt-3">
+        <span className="hidden items-center gap-1 px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 sm:flex">
+          <Camera className="h-3.5 w-3.5 text-sky-300" />
+          Cam
+        </span>
+        {CAMERA_PRESETS.map((cam) => {
+          const active = cameraPreset === cam.id;
+          return (
+            <button
+              key={cam.id}
+              type="button"
+              onClick={() => onCameraPreset(cam.id)}
+              className={`min-h-[32px] rounded-xl px-3 font-display text-[11px] font-extrabold tracking-wide transition active:scale-95 ${
+                active
+                  ? 'bg-sky-400 text-slate-950 shadow-[0_0_12px_rgba(56,189,248,0.45)]'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {cam.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Bottom Showroom Selector & Action Drawer */}
-      <div className="pointer-events-auto mx-auto w-full max-w-2xl rounded-3xl bg-slate-950/86 p-4 text-white shadow-2xl ring-1 ring-white/15 sm:p-5">
-        {/* Scrollable Car Selector Strip (11 cars) */}
-        <div className="flex gap-2 overflow-x-auto pb-1.5" style={{ scrollbarWidth: 'none' }}>
+      {/* Bottom Showroom Selector & Customization Drawer */}
+      <div className="pointer-events-auto mx-auto w-full max-w-3xl rounded-3xl bg-[#091022]/92 p-3.5 text-white shadow-2xl ring-1 ring-white/15 sm:p-4">
+        {/* Scrollable Car Selector Strip (exact 14 existing cars) */}
+        <div className="flex gap-1.5 overflow-x-auto pb-1.5 sm:gap-2" style={{ scrollbarWidth: 'none' }}>
           {CAR_CATALOG.map((car) => {
             const active = car.id === selectedCarId;
             const owned = unlockedCarIds.includes(car.id);
             const eq = equippedCarId === car.id;
             const lockedByLevel = !owned && playerLevel < car.unlockLevel;
+            const customPaint = carCustomizations[car.id]?.paintHex;
             return (
               <button
                 key={car.id}
                 type="button"
-                onClick={() => onSelectCar(car.id)}
-                className={`flex min-h-[48px] shrink-0 flex-col items-start justify-center rounded-xl px-3.5 py-2 text-left transition active:scale-[0.98] ${
+                onClick={() => {
+                  onSelectCar(car.id);
+                  setUpgradeToast(null);
+                }}
+                className={`flex min-h-[46px] shrink-0 flex-col items-start justify-center rounded-xl px-3 py-1.5 text-left transition active:scale-[0.98] ${
                   active
                     ? 'bg-white text-slate-950 shadow-sm'
-                    : 'bg-white/10 text-white hover:bg-white/15'
+                    : 'bg-white/8 text-white hover:bg-white/14'
                 }`}
               >
                 <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-extrabold">
                   <span
-                    className="h-2.5 w-2.5 rounded-full ring-1 ring-black/20"
-                    style={{ backgroundColor: car.accentHex }}
+                    className="h-2.5 w-2.5 rounded-full ring-1 ring-black/25"
+                    style={{ backgroundColor: customPaint ?? car.accentHex }}
                   />
                   {car.name}
                 </span>
@@ -151,41 +286,335 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
           })}
         </div>
 
-        {/* Selected Car Details, Active Ability & Buy/Equip CTA */}
-        <div className="mt-3.5 flex flex-col gap-3.5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex-1">
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <h2 className="font-display text-2xl font-extrabold tracking-wide">{spec.name}</h2>
-              <span className="text-xs font-bold text-slate-400">
-                Top {spec.maxMphDisplay} MPH
-              </span>
-            </div>
-            <p className="mt-0.5 text-xs font-medium text-slate-300">{spec.tagline}</p>
+        {/* Sub-Tabs */}
+        <div className="mt-2 grid grid-cols-4 gap-1 rounded-2xl bg-slate-950/70 p-1 ring-1 ring-white/10">
+          {subTabs.map((t) => {
+            const Icon = t.icon;
+            const active = subTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => handleTabSelect(t.id)}
+                className={`flex min-h-[36px] items-center justify-center gap-1 rounded-xl font-display text-[10px] font-extrabold tracking-wide transition active:scale-95 sm:gap-1.5 sm:text-xs ${
+                  active
+                    ? 'bg-gradient-to-r from-sky-400 to-cyan-300 text-slate-950 shadow-[0_0_12px_rgba(56,189,248,0.35)]'
+                    : 'text-slate-300 hover:bg-white/8 hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span className="truncate">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
 
-            {/* Balanced Active Ability Readout (unboxed metadata line) */}
-            <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
-              <span className="font-display font-extrabold" style={{ color: spec.ability.colorHex }}>
-                Ability: {spec.ability.name}
-              </span>
-              <span className="text-white/30" aria-hidden="true">·</span>
-              <span className="font-semibold text-slate-400">
-                {spec.ability.cooldownSec}s cooldown
-              </span>
-              <p className="w-full text-[11px] font-medium text-slate-300/90">
-                {spec.ability.description}
-              </p>
-            </div>
+        {/* Sub-Tab Body */}
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0 flex-1">
+            {subTab === 'overview' && (
+              <div className="animate-fade-in">
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <h2 className="font-display text-xl font-extrabold tracking-wide sm:text-2xl">{spec.name}</h2>
+                  <span className="font-display text-xs font-bold text-amber-300">
+                    Top {effectiveStats.maxMph} MPH
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs font-medium text-slate-300">{spec.tagline}</p>
 
-            <div className="mt-2.5 space-y-1.5">
-              <StatBar label="Speed" value={spec.stats.speed} color={spec.accentHex} />
-              <StatBar label="Drift" value={spec.stats.drift} color="#38bdf8" />
-              <StatBar label="Boost" value={spec.stats.boost} color="#f97316" />
-            </div>
+                <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
+                  <span className="font-display font-extrabold" style={{ color: spec.ability.colorHex }}>
+                    Ability: {spec.ability.name}
+                  </span>
+                  <span className="text-white/30" aria-hidden="true">·</span>
+                  <span className="font-semibold text-slate-400">
+                    {spec.ability.cooldownSec}s cooldown
+                  </span>
+                  <p className="w-full text-[11px] font-medium text-slate-300/90">
+                    {spec.ability.description}
+                  </p>
+                </div>
+
+                <div className="mt-2 space-y-1.5">
+                  <StatBar
+                    label="Speed"
+                    baseValue={spec.stats.speed}
+                    effectiveValue={effectiveStats.speed}
+                    color={custom.paintHex ?? spec.accentHex}
+                  />
+                  <StatBar
+                    label="Drift"
+                    baseValue={spec.stats.drift}
+                    effectiveValue={effectiveStats.drift}
+                    color="#38bdf8"
+                  />
+                  <StatBar
+                    label="Boost"
+                    baseValue={spec.stats.boost}
+                    effectiveValue={effectiveStats.boost}
+                    color="#f97316"
+                  />
+                </div>
+              </div>
+            )}
+
+            {subTab === 'paint' && (
+              <div className="animate-fade-in space-y-2.5">
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
+                    <span>Body Paint</span>
+                    <span className="text-sky-300">
+                      {PAINT_SWATCHES.find((s) => s.hex === custom.paintHex)?.name ?? 'Factory'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PAINT_SWATCHES.map((sw) => {
+                      const active = custom.paintHex === sw.hex;
+                      return (
+                        <button
+                          key={sw.name}
+                          type="button"
+                          title={sw.name}
+                          aria-label={`Paint ${sw.name}`}
+                          onClick={() => onCustomizeCar(spec.id, { paintHex: sw.hex })}
+                          className={`relative h-8 w-8 rounded-xl transition active:scale-90 ${
+                            active ? 'ring-2 ring-white scale-110 shadow-lg' : 'ring-1 ring-white/25 hover:scale-105'
+                          }`}
+                          style={{
+                            backgroundColor: sw.hex ?? spec.accentHex,
+                          }}
+                        >
+                          {sw.hex === null && (
+                            <span className="absolute inset-0 flex items-center justify-center text-[9px] font-extrabold text-slate-950/80 mix-blend-screen">
+                              F
+                            </span>
+                          )}
+                          {active && (
+                            <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white text-slate-950">
+                              <Check className="h-2.5 w-2.5 stroke-[3]" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
+                    <span>Rim Finish</span>
+                    <span className="text-sky-300">
+                      {RIM_SWATCHES.find((s) => s.hex === custom.rimHex)?.name ?? 'Factory'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {RIM_SWATCHES.map((sw) => {
+                      const active = custom.rimHex === sw.hex;
+                      return (
+                        <button
+                          key={sw.name}
+                          type="button"
+                          title={sw.name}
+                          aria-label={`Rims ${sw.name}`}
+                          onClick={() => onCustomizeCar(spec.id, { rimHex: sw.hex })}
+                          className={`relative h-8 w-8 rounded-full transition active:scale-90 ${
+                            active ? 'ring-2 ring-white scale-110 shadow-lg' : 'ring-1 ring-white/25 hover:scale-105'
+                          }`}
+                          style={{
+                            backgroundColor: sw.hex ?? '#64748b',
+                          }}
+                        >
+                          {sw.hex === null && (
+                            <span className="absolute inset-0 flex items-center justify-center text-[9px] font-extrabold text-white">
+                              F
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {subTab === 'stance' && (
+              <div className="animate-fade-in space-y-2.5">
+                <div>
+                  <div className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
+                    Suspension Stance
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {STANCE_OPTIONS.map((opt) => {
+                      const active = custom.stance === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onCustomizeCar(spec.id, { stance: opt.id })}
+                          className={`flex min-h-[46px] flex-col items-center justify-center rounded-xl px-1.5 py-1 text-center transition active:scale-95 ${
+                            active
+                              ? 'bg-sky-400 text-slate-950 ring-2 ring-sky-200'
+                              : 'bg-white/8 text-white ring-1 ring-white/12 hover:bg-white/14'
+                          }`}
+                        >
+                          <span className="font-display text-[11px] font-extrabold leading-none">{opt.label}</span>
+                          <span className={`mt-0.5 text-[9px] font-semibold ${active ? 'text-slate-900' : 'text-slate-400'}`}>
+                            {opt.desc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
+                    Rear Spoiler
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {SPOILER_OPTIONS.map((opt) => {
+                      const active = custom.spoilerMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            onCustomizeCar(spec.id, { spoilerMode: opt.id });
+                            onCameraPreset('rear');
+                          }}
+                          className={`min-h-[40px] rounded-xl px-1.5 font-display text-[11px] font-extrabold transition active:scale-95 ${
+                            active
+                              ? 'bg-amber-400 text-slate-950 ring-2 ring-amber-200'
+                              : 'bg-white/8 text-white ring-1 ring-white/12 hover:bg-white/14'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {subTab === 'upgrades' && (
+              <div className="animate-fade-in space-y-2">
+                {upgradeToast && (
+                  <div
+                    key={upgradeToast.seq}
+                    className={`rounded-xl px-3 py-1.5 text-[11px] font-extrabold ${
+                      upgradeToast.ok
+                        ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/45'
+                        : 'bg-rose-500/20 text-rose-200 ring-1 ring-rose-400/40'
+                    }`}
+                  >
+                    {upgradeToast.text}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+                  {UPGRADE_META.map((u) => {
+                    const lv = custom.upgrades[u.key];
+                    const maxed = lv >= 3;
+                    const cost = maxed ? 0 : u.costs[lv];
+                    const affordable = totalCoins >= cost;
+                    return (
+                      <div
+                        key={u.key}
+                        onMouseEnter={() => setHoveredUpgrade(u.key)}
+                        onMouseLeave={() => setHoveredUpgrade(null)}
+                        className="flex items-center justify-between gap-2 rounded-2xl bg-white/[0.06] px-2.5 py-2 ring-1 ring-white/12"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: u.colorHex }}
+                            />
+                            <span className="font-display text-xs font-extrabold text-white">
+                              {u.label}
+                            </span>
+                            <span className="font-display text-[10px] font-bold text-slate-400">
+                              Lv.{lv}/3
+                            </span>
+                          </div>
+                          <div className="mt-1 flex gap-1">
+                            {[0, 1, 2].map((pip) => (
+                              <span
+                                key={pip}
+                                className="h-1.5 w-5 rounded-full transition-colors"
+                                style={{
+                                  backgroundColor: pip < lv ? u.colorHex : 'rgba(255,255,255,0.14)',
+                                }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={maxed || !isUnlocked}
+                          onClick={() => handleUpgrade(u.key)}
+                          className={`flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl px-2.5 font-display text-[11px] font-extrabold transition active:scale-95 ${
+                            maxed
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : !isUnlocked
+                                ? 'bg-white/6 text-slate-500'
+                                : affordable
+                                  ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+                                  : 'bg-white/10 text-slate-300'
+                          }`}
+                        >
+                          {maxed ? (
+                            <>
+                              <Sparkles className="h-3 w-3" /> MAX
+                            </>
+                          ) : !isUnlocked ? (
+                            <Lock className="h-3 w-3" />
+                          ) : (
+                            <>
+                              <Coins className="h-3 w-3" />
+                              <span className="tabular-nums">{cost}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Before / After Live Stat Preview Bar */}
+                <div className="space-y-1 pt-0.5">
+                  <StatBar
+                    label="Speed"
+                    baseValue={effectiveStats.speed}
+                    effectiveValue={effectiveStats.speed}
+                    previewValue={previewStats?.speed}
+                    color="#f97316"
+                  />
+                  <StatBar
+                    label="Drift"
+                    baseValue={effectiveStats.drift}
+                    effectiveValue={effectiveStats.drift}
+                    previewValue={previewStats?.drift}
+                    color="#22d3ee"
+                  />
+                  <StatBar
+                    label="Boost"
+                    baseValue={effectiveStats.boost}
+                    effectiveValue={effectiveStats.boost}
+                    previewValue={previewStats?.boost}
+                    color="#a855f7"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="sm:w-[200px] sm:shrink-0">
+          {/* Equip / Buy Car Action Column */}
+          <div className="sm:w-[184px] sm:shrink-0">
             {isEquipped ? (
-              <div className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500/20 px-4 py-3 font-display text-sm font-extrabold tracking-wider text-emerald-300 ring-1 ring-emerald-400/40">
+              <div className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500/20 px-4 py-2.5 font-display text-sm font-extrabold tracking-wider text-emerald-300 ring-1 ring-emerald-400/40">
                 <Check className="h-5 w-5" />
                 EQUIPPED
               </div>
@@ -193,7 +622,7 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => onBuyOrEquip(spec.id)}
-                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 px-5 py-3 font-display text-sm font-extrabold tracking-wider text-slate-950 shadow-lg transition hover:bg-sky-400 active:scale-[0.97]"
+                className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 px-5 py-2.5 font-display text-sm font-extrabold tracking-wider text-slate-950 shadow-lg transition hover:bg-sky-400 active:scale-[0.97]"
               >
                 EQUIP CAR
               </button>
@@ -202,7 +631,7 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
                 type="button"
                 disabled={!canBuy}
                 onClick={() => onBuyOrEquip(spec.id)}
-                className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 font-display text-sm font-extrabold tracking-wider shadow-lg transition active:scale-[0.97] ${
+                className={`flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 font-display text-xs font-extrabold tracking-wider shadow-lg transition active:scale-[0.97] ${
                   canBuy
                     ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
                     : 'cursor-not-allowed bg-white/10 text-slate-400 ring-1 ring-white/15'
@@ -210,10 +639,10 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
               >
                 {canBuy ? <Coins className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
                 {!levelMet
-                  ? `UNLOCKS LV. ${spec.unlockLevel}`
+                  ? `LV. ${spec.unlockLevel}`
                   : canAfford
                     ? `BUY · ${spec.price}`
-                    : `NEED ${spec.price - totalCoins} MORE`}
+                    : `NEED ${spec.price - totalCoins}`}
               </button>
             )}
           </div>

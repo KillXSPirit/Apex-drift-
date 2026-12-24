@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildAccessoryRig, BuiltAccessoryRig } from './accessoryMesh';
 import { EquippedCosmetics, getAccessorySpec } from './cosmetics';
-import { CarId } from './types';
+import { CarCustomization, CarId } from './types';
 
 export interface CarVisual {
   root: THREE.Group;
@@ -25,6 +25,7 @@ export interface CarVisual {
   customGlowColor: number | null;
   setGhostMode: (active: boolean) => void;
   applyCosmetics: (cosmetics: EquippedCosmetics) => void;
+  applyCustomization: (custom?: CarCustomization) => void;
   updateCosmetics: (dt: number, elapsed: number) => void;
   rearWheelLocalOffset: number;
   rearWheelHalfTrack: number;
@@ -99,28 +100,36 @@ export function createLowPolyCar(
     color: stripeHex,
     roughness: isCelestial || isRonin || isStarlight ? 0.16 : isAurora || isPhantom ? 0.2 : 0.28,
     metalness: isCelestial || isRonin || isStarlight ? 0.88 : isAurora || isPhantom ? 0.45 : 0.14,
-    emissive: isCelestial
+    emissive: isOmega
       ? 0xfde047
-      : isRonin
-        ? 0xf59e0b
+      : isChrono
+        ? 0x2dd4bf
+        : isNebula
+          ? 0xe879f9
+          : isCelestial
+            ? 0xfde047
+            : isRonin
+              ? 0xf59e0b
+              : isMagma
+                ? 0xf97316
+                : isPhantom
+                  ? 0x2dd4bf
+                  : isAurora
+                    ? 0x06b6d4
+                    : isStarlight
+                      ? 0xf59e0b
+                      : 0x000000,
+    emissiveIntensity: isOmega || isCelestial
+      ? 0.68
+      : isNebula || isChrono
+        ? 0.56
         : isMagma
-          ? 0xf97316
-          : isPhantom
-            ? 0x2dd4bf
-            : isAurora
-              ? 0x06b6d4
-              : isStarlight
-                ? 0xf59e0b
-                : 0x000000,
-    emissiveIntensity: isCelestial
-      ? 0.55
-      : isMagma
-        ? 0.65
-        : isPhantom || isAurora || isRonin
-          ? 0.42
-          : isStarlight
-            ? 0.25
-            : 0,
+          ? 0.65
+          : isPhantom || isAurora || isRonin
+            ? 0.42
+            : isStarlight
+              ? 0.25
+              : 0,
   });
   const darkTrimMat = new THREE.MeshStandardMaterial({
     color: isFormula || isPhantom || isMagma ? 0x090d16 : 0x0f172a,
@@ -163,95 +172,119 @@ export function createLowPolyCar(
     metalness: 0.02,
   });
   const rimMat = new THREE.MeshStandardMaterial({
-    color: isCelestial || isRonin || isStarlight
+    color: isOmega || isCelestial || isRonin || isStarlight
       ? 0xfacc15
-      : isAurora
-        ? 0x38bdf8
-        : isPhantom
-          ? 0x5eead4
-          : isMagma
-            ? 0xf97316
-            : isFormula
-              ? 0xfde047
-              : isCyber
-                ? 0x22d3ee
-                : isMuscle
-                  ? 0xf8fafc
-                  : 0xe2e8f0,
-    roughness: 0.18,
-    metalness: 0.9,
+      : isNebula
+        ? 0xe879f9
+        : isChrono
+          ? 0x2dd4bf
+          : isAurora
+            ? 0x38bdf8
+            : isPhantom
+              ? 0x5eead4
+              : isMagma
+                ? 0xf97316
+                : isFormula
+                  ? 0xfde047
+                  : isCyber
+                    ? 0x22d3ee
+                    : isMuscle
+                      ? 0xf8fafc
+                      : 0xe2e8f0,
+    roughness: 0.16,
+    metalness: 0.92,
   });
   const headlightMat = new THREE.MeshStandardMaterial({
-    color: isCelestial
+    color: isOmega || isCelestial
       ? 0xfef08a
-      : isPhantom
-        ? 0x99f6e4
-        : isAurora
-          ? 0xe0f2fe
-          : isMagma
-            ? 0xfdba74
-            : isRonin
-              ? 0xfef08a
-              : isStarlight
-                ? 0xfef08a
-                : isCyber
-                  ? 0xe0f2fe
-                  : 0xfef9c3,
-    emissive: isCelestial
+      : isNebula
+        ? 0xf5d0fe
+        : isChrono
+          ? 0x99f6e4
+          : isPhantom
+            ? 0x99f6e4
+            : isAurora
+              ? 0xe0f2fe
+              : isMagma
+                ? 0xfdba74
+                : isRonin
+                  ? 0xfef08a
+                  : isStarlight
+                    ? 0xfef08a
+                    : isCyber
+                      ? 0xe0f2fe
+                      : 0xfef9c3,
+    emissive: isOmega || isCelestial
       ? 0xfde047
-      : isPhantom
-        ? 0x2dd4bf
-        : isAurora
-          ? 0x38bdf8
-          : isMagma
-            ? 0xf97316
-            : isRonin
-              ? 0xf59e0b
-              : isStarlight
-                ? 0xc084fc
-                : isCyber
-                  ? 0x22d3ee
-                  : 0xfef08a,
-    emissiveIntensity: isHyperGloss || isMagma || isCyber ? 1.85 : 0.9,
-    roughness: 0.2,
+      : isNebula
+        ? 0xe879f9
+        : isChrono
+          ? 0x2dd4bf
+          : isPhantom
+            ? 0x2dd4bf
+            : isAurora
+              ? 0x38bdf8
+              : isMagma
+                ? 0xf97316
+                : isRonin
+                  ? 0xf59e0b
+                  : isStarlight
+                    ? 0xc084fc
+                    : isCyber
+                      ? 0x22d3ee
+                      : 0xfef08a,
+    emissiveIntensity: isHyperGloss || isMagma || isCyber ? 2.05 : 0.95,
+    roughness: 0.18,
   });
   const taillightMat = new THREE.MeshStandardMaterial({
-    color: isCelestial
-      ? 0xfde047
-      : isPhantom
-        ? 0x5eead4
-        : isAurora
-          ? 0x38bdf8
-          : isMagma
-            ? 0xfb923c
-            : isRonin
-              ? 0xfacc15
-              : isStarlight
-                ? 0xe879f9
-                : isCyber
-                  ? 0x22d3ee
-                  : isFormula
-                    ? 0xfde047
-                    : 0xff1e42,
-    emissive: isCelestial
-      ? 0xf59e0b
-      : isPhantom
-        ? 0x14b8a6
-        : isAurora
-          ? 0x06b6d4
-          : isMagma
-            ? 0xea580c
-            : isRonin
-              ? 0xf59e0b
-              : isStarlight
-                ? 0xc084fc
-                : isCyber
-                  ? 0x22d3ee
-                  : isFormula
-                    ? 0xf43f5e
-                    : 0xff1e42,
-    emissiveIntensity: isHyperGloss || isMagma ? 1.75 : 1.2,
-    roughness: 0.2,
+    color: isOmega
+      ? 0xf43f5e
+      : isNebula
+        ? 0xf472b6
+        : isChrono
+          ? 0x5eead4
+          : isCelestial
+            ? 0xfde047
+            : isPhantom
+              ? 0x5eead4
+              : isAurora
+                ? 0x38bdf8
+                : isMagma
+                  ? 0xfb923c
+                  : isRonin
+                    ? 0xfacc15
+                    : isStarlight
+                      ? 0xe879f9
+                      : isCyber
+                        ? 0x22d3ee
+                        : isFormula
+                          ? 0xfde047
+                          : 0xff1e42,
+    emissive: isOmega
+      ? 0xe11d48
+      : isNebula
+        ? 0xe879f9
+        : isChrono
+          ? 0x2dd4bf
+          : isCelestial
+            ? 0xf59e0b
+            : isPhantom
+              ? 0x14b8a6
+              : isAurora
+                ? 0x06b6d4
+                : isMagma
+                  ? 0xea580c
+                  : isRonin
+                    ? 0xf59e0b
+                    : isStarlight
+                      ? 0xc084fc
+                      : isCyber
+                        ? 0x22d3ee
+                        : isFormula
+                          ? 0xf43f5e
+                          : 0xff1e42,
+    emissiveIntensity: isHyperGloss || isMagma ? 1.9 : 1.25,
+    roughness: 0.18,
   });
   const exhaustMat = new THREE.MeshStandardMaterial({
     color: isCelestial || isRonin ? 0xf59e0b : 0x64748b,
@@ -828,28 +861,42 @@ export function createLowPolyCar(
   innerFlameGeo.translate(0, 0, -0.58);
 
   const outerMat = new THREE.MeshBasicMaterial({
-    color: isCelestial
+    color: isOmega || isCelestial
       ? 0xfde047
-      : isRonin
-        ? 0xf59e0b
-        : isPhantom
+      : isNebula
+        ? 0xe879f9
+        : isChrono
           ? 0x2dd4bf
-          : isAurora
-            ? 0x38bdf8
-            : isMagma
-              ? 0xf97316
-              : isStarlight
-                ? 0xc084fc
-                : 0x0ea5e9,
+          : isRonin
+            ? 0xf59e0b
+            : isPhantom
+              ? 0x2dd4bf
+              : isAurora
+                ? 0x38bdf8
+                : isMagma
+                  ? 0xf97316
+                  : isStarlight
+                    ? 0xc084fc
+                    : 0x0ea5e9,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.92,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const innerMat = new THREE.MeshBasicMaterial({
-    color: isCelestial || isRonin || isStarlight ? 0xfacc15 : isPhantom ? 0x99f6e4 : 0xf97316,
+    color: isOmega
+      ? 0xf43f5e
+      : isNebula
+        ? 0x67e8f9
+        : isChrono
+          ? 0xfde047
+          : isCelestial || isRonin || isStarlight
+            ? 0xfacc15
+            : isPhantom
+              ? 0x99f6e4
+              : 0xf97316,
     transparent: true,
-    opacity: 0.96,
+    opacity: 0.97,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -937,23 +984,27 @@ export function createLowPolyCar(
   glowGeo.rotateX(-Math.PI / 2);
   const underglowMat = new THREE.MeshBasicMaterial({
     map: shadowTexture,
-    color: isCelestial
+    color: isOmega || isCelestial
       ? 0xfde047
-      : isRonin
-        ? 0xf59e0b
-        : isPhantom
+      : isNebula
+        ? 0xe879f9
+        : isChrono
           ? 0x2dd4bf
-          : isAurora
-            ? 0x38bdf8
-            : isMagma
-              ? 0xf97316
-              : isStarlight
-                ? 0xc084fc
-                : isCyber
-                  ? 0x22d3ee
-                  : 0x38bdf8,
+          : isRonin
+            ? 0xf59e0b
+            : isPhantom
+              ? 0x2dd4bf
+              : isAurora
+                ? 0x38bdf8
+                : isMagma
+                  ? 0xf97316
+                  : isStarlight
+                    ? 0xc084fc
+                    : isCyber
+                      ? 0x22d3ee
+                      : 0x38bdf8,
     transparent: true,
-    opacity: isHyperGloss || isMagma || isCyber ? 0.34 : 0.0,
+    opacity: isHyperGloss || isMagma || isCyber ? 0.38 : 0.0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -987,6 +1038,8 @@ export function createLowPolyCar(
   disposables.push(ghostShellGeo, ghostShellMat, ghostEdgeGeo, ghostEdgeMat);
 
   let ghostActive = false;
+  const factoryPaintHex = colorHex;
+  const factoryRimHex = rimMat.color.getHex();
   const savedColor = paintMat.color.clone();
 
   const setGhostMode = (active: boolean) => {
@@ -1004,10 +1057,88 @@ export function createLowPolyCar(
     }
   };
 
-  // Dynamic cosmetic & aura mount (rebuilds only when user equips/changes cosmetics — zero per-frame alloc!)
+  // Optional aftermarket carbon / tall GT spoiler mount for Garage customization
+  const customWingGroup = new THREE.Group();
+  const wingZ = isLifted ? -1.96 : isFormula || isCelestial || isOmega ? -2.02 : -1.92;
+  const wingBaseY = isTruck ? 1.28 : isMagma ? 1.2 : isFormula ? 1.38 : 1.04;
+  const cStrutGeo = new THREE.BoxGeometry(0.11, 0.56, 0.3);
+  const cBladeGeo = new THREE.BoxGeometry(2.58, 0.1, 0.56);
+  const cEndGeo = new THREE.BoxGeometry(0.08, 0.42, 0.72);
+  const cMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1120,
+    roughness: 0.25,
+    metalness: 0.72,
+  });
+  const cAccentMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const cStrutL = new THREE.Mesh(cStrutGeo, cMat);
+  cStrutL.position.set(-0.66, wingBaseY + 0.28, wingZ);
+  const cStrutR = new THREE.Mesh(cStrutGeo, cMat);
+  cStrutR.position.set(0.66, wingBaseY + 0.28, wingZ);
+  const cBlade = new THREE.Mesh(cBladeGeo, cMat);
+  cBlade.position.set(0, wingBaseY + 0.58, wingZ - 0.08);
+  cBlade.rotation.x = 0.12;
+  const cEndL = new THREE.Mesh(cEndGeo, cAccentMat);
+  cEndL.position.set(-1.3, wingBaseY + 0.58, wingZ - 0.08);
+  const cEndR = new THREE.Mesh(cEndGeo, cAccentMat);
+  cEndR.position.set(1.3, wingBaseY + 0.58, wingZ - 0.08);
+  customWingGroup.add(cStrutL, cStrutR, cBlade, cEndL, cEndR);
+  customWingGroup.visible = false;
+  bodyGroup.add(customWingGroup);
+  disposables.push(cStrutGeo, cBladeGeo, cEndGeo, cMat, cAccentMat);
+
+  const applyCustomization = (custom?: CarCustomization) => {
+    // 1. Paint color
+    if (custom?.paintHex) {
+      savedColor.set(custom.paintHex);
+    } else {
+      savedColor.setHex(factoryPaintHex);
+    }
+    if (!ghostActive) paintMat.color.copy(savedColor);
+
+    // 2. Rim color
+    if (custom?.rimHex) {
+      rimMat.color.set(custom.rimHex);
+      cAccentMat.color.set(custom.rimHex);
+    } else {
+      rimMat.color.setHex(factoryRimHex);
+      cAccentMat.color.setHex(0x38bdf8);
+    }
+
+    // 3. Suspension stance (moves bodyGroup smoothly while wheels stay grounded cleanly!)
+    const stance = custom?.stance ?? 'stock';
+    const bodyDrop =
+      stance === 'slammed' ? -0.18 : stance === 'lowered' ? -0.09 : stance === 'lifted' ? 0.16 : 0;
+    const camber = stance === 'slammed' ? 0.16 : stance === 'lowered' ? 0.07 : 0;
+    bodyGroup.position.y = bodyDrop;
+    frontLeftPivot.position.y = wheelRad - bodyDrop;
+    frontRightPivot.position.y = wheelRad - bodyDrop;
+    rlWheel.position.y = wheelRad + 0.01 - bodyDrop;
+    rrWheel.position.y = wheelRad + 0.01 - bodyDrop;
+    flWheel.rotation.z = -camber;
+    frWheel.rotation.z = camber;
+    rlWheel.rotation.z = -camber;
+    rrWheel.rotation.z = camber;
+
+    // 4. Aftermarket spoiler upgrade visual
+    const mode = custom?.spoilerMode ?? 'stock';
+    if (mode === 'carbon') {
+      customWingGroup.visible = true;
+      customWingGroup.scale.set(1.0, 0.92, 1.0);
+      customWingGroup.position.y = 0;
+    } else if (mode === 'tall') {
+      customWingGroup.visible = true;
+      customWingGroup.scale.set(1.16, 1.38, 1.12);
+      customWingGroup.position.y = 0.22;
+    } else {
+      customWingGroup.visible = false;
+    }
+  };
+
+  // Dynamic cosmetic & aura mount (1.52× hero scale so every crown, wing, halo & aura pops clearly!)
   const cosmeticMount = new THREE.Group();
+  cosmeticMount.scale.setScalar(1.52);
   bodyGroup.add(cosmeticMount);
-  const roofY = isTruck ? 2.12 : isMagma ? 1.94 : isMuscle ? 1.6 : isFormula ? 1.24 : isOmega ? 1.5 : 1.46;
+  const roofY = (isTruck ? 2.1 : isMagma ? 1.92 : isMuscle ? 1.58 : isFormula ? 1.22 : isOmega ? 1.48 : 1.44) / 1.52;
   const activeRigs: BuiltAccessoryRig[] = [];
   let appliedCosmeticKey = '';
   let customGlowColor: number | null = null;
@@ -1041,21 +1172,23 @@ export function createLowPolyCar(
     if (glowSpec) {
       customGlowColor = glowSpec.primaryColor;
       underglowMat.color.setHex(glowSpec.primaryColor);
-      underglowMat.opacity = Math.max(0.55, defaultGlowOpacity);
+      underglowMat.opacity = Math.max(0.84, defaultGlowOpacity);
+      underglowMesh.scale.set(1.22, 1.18, 1);
     } else {
       customGlowColor = null;
       underglowMat.color.setHex(defaultGlowColor);
       underglowMat.opacity = defaultGlowOpacity;
+      underglowMesh.scale.set(1, 1, 1);
     }
   };
 
   const updateCosmetics = (dt: number, elapsed: number) => {
     if (activeRigs.length === 0) return;
-    const pulse = 0.94 + Math.sin(elapsed * 5.2) * 0.08;
+    const pulse = 0.94 + Math.sin(elapsed * 6.0) * 0.12;
     for (let i = 0; i < activeRigs.length; i++) {
       const rig = activeRigs[i];
       for (let j = 0; j < rig.orbiters.length; j++) {
-        rig.orbiters[j].rotation.y += dt * (j % 2 === 0 ? 1.8 : -2.4);
+        rig.orbiters[j].rotation.y += dt * (j % 2 === 0 ? 2.4 : -3.1);
       }
       for (let j = 0; j < rig.pulsers.length; j++) {
         rig.pulsers[j].scale.setScalar(pulse);
@@ -1087,6 +1220,7 @@ export function createLowPolyCar(
     },
     setGhostMode,
     applyCosmetics,
+    applyCustomization,
     updateCosmetics,
     rearWheelLocalOffset: wheelZRear,
     rearWheelHalfTrack: halfTrack,

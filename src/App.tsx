@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Car, Check, Coins, Home, Music, Play, RotateCcw, ShoppingBag, Shuffle, SlidersHorizontal, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Car, Check, CloudRain, Coins, Home, Moon, Music, Play, RotateCcw, ShoppingBag, Shuffle, SlidersHorizontal, Sun, Sunset, Volume2, VolumeX } from 'lucide-react';
 import { AbilityButton, AbilityButtonHandle } from './components/AbilityButton';
 import { CarDashboardBox, CarDashboardHandle } from './components/CarDashboardBox';
 import { ControlsLayoutEditor } from './components/ControlsLayoutEditor';
+import { DriftScoreHandle, DriftScoreHud } from './components/DriftScoreHud';
 import { GarageOverlay } from './components/GarageOverlay';
 import { GraphicsSettingsModal } from './components/GraphicsSettingsModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -11,26 +12,36 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { ShopModal } from './components/ShopModal';
 import { SteeringWheelControl, SteeringWheelHandle } from './components/SteeringWheelControl';
 import { TrickBookModal } from './components/TrickBookModal';
+import { VictoryPodium } from './components/VictoryPodium';
+import { DEFAULT_CHARACTER_ID } from './game/characters';
 import {
   AccessorySlot,
+  CosmeticRarity,
   DailyShopItem,
   DEFAULT_EQUIPPED_COSMETICS,
 } from './game/cosmetics';
 import { HyperDriftEngine } from './game/HyperDriftEngine';
 import {
+  CarCustomization,
   CarId,
+  CarUpgrades,
   ControlLayoutSettings,
   DEFAULT_CONTROL_LAYOUT,
   DEFAULT_DRIVING_SETTINGS,
+  DEFAULT_ENVIRONMENT_SETTINGS,
   DEFAULT_GRAPHICS_SETTINGS,
   DrivingSettings,
-  getCarSpec,
+  EnvironmentSettings,
+  GarageCameraPreset,
   getPlayerTitle,
   GraphicsSettings,
   HudSnapshot,
   PlayerTitleId,
+  resolveEffectiveAbility,
+  SpecialAbilityId,
   TakedownPopup,
   TelemetryFrame,
+  TimeOfDay,
   TOTAL_LAPS,
   WORLDS,
   WorldId,
@@ -68,6 +79,8 @@ const INITIAL_HUD: HudSnapshot = {
   raceCoins: 0,
   raceTime: 0,
   bestTime: null,
+  bestDriftScore: 0,
+  raceDriftScore: 0,
   muted: false,
   musicOn: true,
   graphics: { ...DEFAULT_GRAPHICS_SETTINGS },
@@ -77,9 +90,17 @@ const INITIAL_HUD: HudSnapshot = {
     ability: { ...DEFAULT_CONTROL_LAYOUT.ability },
     dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
   },
+  environment: { ...DEFAULT_ENVIRONMENT_SETTINGS },
+  carCustomizations: {},
+  garageCameraPreset: 'overview',
   ownedAccessoryIds: [],
   ownedWinEffectIds: ['win-confetti-pop'],
   equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
+  unlockedCharacterIds: [DEFAULT_CHARACTER_ID],
+  equippedCharacterId: DEFAULT_CHARACTER_ID,
+  unlockedSpecialAbilities: [],
+  equippedSpecialAbility: 'car',
+  podiumStandings: [],
   renderWidth: 0,
   renderHeight: 0,
   renderScalePct: 100,
@@ -117,6 +138,7 @@ export default function App() {
   const wheelRef = useRef<SteeringWheelHandle | null>(null);
   const dashRef = useRef<CarDashboardHandle | null>(null);
   const abilityRef = useRef<AbilityButtonHandle | null>(null);
+  const driftScoreRef = useRef<DriftScoreHandle | null>(null);
   const popupRef = useRef<PopupLayerHandle | null>(null);
   const boostFlashRef = useRef<HTMLDivElement | null>(null);
   const boostFlashAnimRef = useRef<Animation | null>(null);
@@ -135,6 +157,7 @@ export default function App() {
       wheelRef.current?.updateTelemetry(t);
       dashRef.current?.updateTelemetry(t);
       abilityRef.current?.updateTelemetry(t);
+      driftScoreRef.current?.updateTelemetry(t);
     };
 
     const handlePopup = (popup: TakedownPopup) => {
@@ -211,6 +234,39 @@ export default function App() {
     engineRef.current?.equipAccessory(slot, id);
   const handleEquipWinEffect = (id: string) => engineRef.current?.equipWinEffect(id);
   const handlePreviewWinEffect = (id: string) => engineRef.current?.previewWinEffect(id);
+  const handleBuyCharacter = (id: string) =>
+    engineRef.current?.buyCharacter(id) ?? { ok: false, message: 'Still loading.' };
+  const handleEquipCharacter = (id: string) => engineRef.current?.equipCharacter(id);
+  const handleCrateOpen = useCallback(() => engineRef.current?.playCrateOpen(), []);
+  const handleCrateTick = useCallback((pitch: number) => engineRef.current?.playCrateTick(pitch), []);
+  const handleRarityReveal = useCallback(
+    (rarity: CosmeticRarity) => engineRef.current?.playRarityReveal(rarity),
+    [],
+  );
+  const handleEnvironmentChange = (patch: Partial<EnvironmentSettings>) =>
+    engineRef.current?.setEnvironment(patch);
+  const handleCycleTimeOfDay = () => {
+    const order: TimeOfDay[] = ['day', 'sunset', 'night'];
+    const idx = order.indexOf(hud.environment.timeOfDay);
+    engineRef.current?.setEnvironment({ timeOfDay: order[(idx + 1) % order.length] });
+  };
+  const handleToggleRain = () =>
+    engineRef.current?.setEnvironment({
+      weather: hud.environment.weather === 'rain' ? 'clear' : 'rain',
+    });
+  const handleCameraPreset = (preset: GarageCameraPreset) =>
+    engineRef.current?.setGarageCameraPreset(preset);
+  const handleCustomizeCar = (carId: CarId, patch: Partial<Omit<CarCustomization, 'upgrades'>>) =>
+    engineRef.current?.setCarCustomization(carId, patch);
+  const handleBuyUpgrade = (carId: CarId, key: keyof CarUpgrades) =>
+    engineRef.current?.buyCarUpgrade(carId, key) ?? { ok: false, message: 'Still loading.' };
+  const handleHandbrake = useCallback((active: boolean) => {
+    engineRef.current?.setHandbrake(active);
+  }, []);
+  const handleBuySecretAbility = () =>
+    engineRef.current?.buySecretAbility() ?? { ok: false, message: 'Still loading.' };
+  const handleEquipSpecialAbility = (id: SpecialAbilityId) =>
+    engineRef.current?.equipSpecialAbility(id);
   const handleRedeemCode = (code: string) =>
     engineRef.current?.redeemTitleCode(code) ?? { ok: false, message: 'Engine still loading.' };
   const handleEquipTitle = (id: PlayerTitleId) => engineRef.current?.equipTitle(id);
@@ -219,13 +275,13 @@ export default function App() {
     engineRef.current?.triggerAbility();
   }, []);
 
-  const equippedSpec = getCarSpec(hud.equippedCarId);
+  const effectiveAbility = resolveEffectiveAbility(hud.equippedCarId, hud.equippedSpecialAbility);
   const titleSpec = getPlayerTitle(hud.equippedTitleId);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-sky-400 select-none">
+    <div className="fixed inset-0 h-full w-full overflow-hidden bg-slate-950 select-none">
       {/* Dedicated isolated WebGL canvas container */}
-      <div ref={mountRef} className="absolute inset-0 h-full w-full" />
+      <div ref={mountRef} className="fixed inset-0 h-full w-full overflow-hidden" />
 
       {/* Live FPS & Performance Stats Readout (toggleable in Settings) */}
       {hud.graphics.showFps && (
@@ -270,6 +326,9 @@ export default function App() {
 
       {/* Zero-re-render Stunt / Takedown / Ability Popups */}
       <PopupLayer ref={popupRef} />
+
+      {/* Zero-re-render Live Drift Score, Multiplier & Personal Best HUD */}
+      {hud.phase === 'racing' && <DriftScoreHud ref={driftScoreRef} />}
 
       {/* Active Race Top HUD */}
       {hud.phase === 'racing' && (
@@ -377,14 +436,26 @@ export default function App() {
             />
           </div>
           <div
+            className="flex flex-col items-center gap-1.5"
             style={{
               transform: `translate3d(${hud.controlLayout.ability.offsetX}px, ${hud.controlLayout.ability.offsetY}px, 0) scale(${hud.controlLayout.ability.scale})`,
               transformOrigin: 'bottom center',
             }}
           >
+            <button
+              type="button"
+              onPointerDown={() => handleHandbrake(true)}
+              onPointerUp={() => handleHandbrake(false)}
+              onPointerCancel={() => handleHandbrake(false)}
+              onPointerLeave={() => handleHandbrake(false)}
+              aria-label="Handbrake"
+              className="pointer-events-auto flex min-h-[30px] items-center justify-center rounded-xl bg-rose-500/80 px-3 font-display text-[10px] font-extrabold tracking-widest text-white shadow-lg ring-1 ring-rose-300/65 transition active:scale-95 active:bg-rose-400"
+            >
+              BRAKE
+            </button>
             <AbilityButton
               ref={abilityRef}
-              ability={equippedSpec.ability}
+              ability={effectiveAbility}
               onActivate={handleActivateAbility}
             />
           </div>
@@ -423,6 +494,34 @@ export default function App() {
 
             <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
               <PWAInstallButton />
+              <button
+                type="button"
+                onClick={handleCycleTimeOfDay}
+                aria-label="Cycle time of day"
+                title={`Time: ${hud.environment.timeOfDay}`}
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900/80 text-amber-300 ring-1 ring-amber-400/35 transition hover:bg-slate-800 active:scale-95 sm:h-11 sm:w-11"
+              >
+                {hud.environment.timeOfDay === 'night' ? (
+                  <Moon className="h-4 w-4 text-indigo-300 sm:h-5 sm:w-5" />
+                ) : hud.environment.timeOfDay === 'sunset' ? (
+                  <Sunset className="h-4 w-4 text-amber-300 sm:h-5 sm:w-5" />
+                ) : (
+                  <Sun className="h-4 w-4 text-amber-300 sm:h-5 sm:w-5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleRain}
+                aria-label="Toggle rain weather"
+                title={`Weather: ${hud.environment.weather}`}
+                className={`flex h-10 w-10 items-center justify-center rounded-xl ring-1 transition active:scale-95 sm:h-11 sm:w-11 ${
+                  hud.environment.weather === 'rain'
+                    ? 'bg-cyan-500/25 text-cyan-200 ring-cyan-300/60'
+                    : 'bg-slate-900/80 text-slate-400 ring-white/15 hover:bg-slate-800'
+                }`}
+              >
+                <CloudRain className="h-4 w-4 sm:h-5 sm:w-5" />
+              </button>
               <button
                 type="button"
                 onClick={handleRollNewMap}
@@ -566,8 +665,9 @@ export default function App() {
               className="text-xs font-semibold tracking-wide text-white/90"
               style={{ textShadow: '0 2px 8px rgba(15, 23, 42, 0.7)' }}
             >
-              14 cars · Daily shop &amp; crates · 5 tricks · 7 glitches
+              14 cars · Drivers &amp; crates · 6 tricks · 8 glitches
               {hud.bestTime !== null ? ` · Best ${formatTime(hud.bestTime)}` : ''}
+              {hud.bestDriftScore > 0 ? ` · Best Drift ${hud.bestDriftScore.toLocaleString()}` : ''}
             </div>
           </div>
         </div>
@@ -582,23 +682,44 @@ export default function App() {
           unlockedCarIds={hud.unlockedCarIds}
           totalCoins={hud.totalCoins}
           playerLevel={hud.level}
+          carCustomizations={hud.carCustomizations}
+          cameraPreset={hud.garageCameraPreset}
           onSelectCar={handleSelectGarageCar}
           onBuyOrEquip={handleBuyOrEquip}
+          onCameraPreset={handleCameraPreset}
+          onCustomizeCar={handleCustomizeCar}
+          onBuyUpgrade={handleBuyUpgrade}
           onOpenTricks={() => setTrickBookOpen(true)}
           onClose={handleCloseGarage}
         />
       )}
 
-      {/* Victory / Wipeout Overlay */}
-      {(hud.phase === 'victory' || hud.phase === 'wipeout') && (
+      {/* Victory Podium Stage (shows Driver Character, Standings, Accessories & live Win FX!) */}
+      {hud.phase === 'victory' && (
+        <VictoryPodium
+          levelCleared={Math.max(1, hud.level - 1)}
+          nextLevel={hud.level}
+          position={hud.position}
+          raceTime={hud.raceTime}
+          takedowns={hud.takedowns}
+          tricks={hud.tricks}
+          rewards={hud.rewards}
+          titleSpec={titleSpec}
+          equippedCharacterId={hud.equippedCharacterId}
+          equippedCosmetics={hud.equippedCosmetics}
+          standings={hud.podiumStandings}
+          onNextLevel={handleStart}
+          onOpenGarage={handleOpenGarage}
+          onReturnMenu={handleReturnMenu}
+        />
+      )}
+
+      {/* Wipeout Overlay */}
+      {hud.phase === 'wipeout' && (
         <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 p-5">
           <div className="animate-modal w-full max-w-sm rounded-3xl bg-slate-900 p-6 text-center text-white shadow-2xl ring-1 ring-white/15 sm:p-7">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10">
-              {hud.phase === 'victory' ? (
-                <Trophy className="h-8 w-8 text-amber-300" />
-              ) : (
-                <RotateCcw className="h-7 w-7 text-rose-400" />
-              )}
+              <RotateCcw className="h-7 w-7 text-rose-400" />
             </div>
 
             <div className="mt-3 flex justify-center">
@@ -610,12 +731,10 @@ export default function App() {
               </span>
             </div>
             <h2 className="mt-2 font-display text-3xl font-extrabold tracking-wide">
-              {hud.phase === 'victory' ? `Level ${Math.max(1, hud.level - 1)} Clear` : 'Wipeout'}
+              Wipeout
             </h2>
             <p className="mt-1 text-sm font-medium text-slate-300">
-              {hud.phase === 'victory'
-                ? `${ordinal(hud.position)} Place · Next: Lv. ${hud.level} new map!`
-                : hud.wipeoutReason}
+              {hud.wipeoutReason}
             </p>
 
             {/* Primary Stats */}
@@ -655,6 +774,11 @@ export default function App() {
               <span>Track +{Math.max(0, hud.rewards.trackCoins)}</span>
               {hud.rewards.takedownCoins > 0 && <span>KO +{hud.rewards.takedownCoins}</span>}
               {hud.rewards.trickCoins > 0 && <span>Tricks +{hud.rewards.trickCoins}</span>}
+              {hud.raceDriftScore > 0 && (
+                <span className="text-sky-300">
+                  Drift {hud.raceDriftScore.toLocaleString()}
+                </span>
+              )}
             </div>
 
             <div className="mt-5 flex items-center gap-2">
@@ -663,8 +787,8 @@ export default function App() {
                 onClick={handleStart}
                 className="flex min-h-[54px] flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-500 px-4 py-3 font-display text-base font-extrabold tracking-wider text-white shadow-lg ring-1 ring-white/25 transition hover:bg-rose-400 active:scale-[0.97]"
               >
-                {hud.phase === 'victory' ? <Play className="h-4 w-4 fill-current" /> : <RotateCcw className="h-4 w-4" />}
-                {hud.phase === 'victory' ? `LEVEL ${hud.level}` : 'RETRY'}
+                <RotateCcw className="h-4 w-4" />
+                RETRY
               </button>
               <button
                 type="button"
@@ -692,15 +816,27 @@ export default function App() {
       {shopOpen && (
         <ShopModal
           coins={hud.totalCoins}
+          equippedCarId={hud.equippedCarId}
           ownedAccessoryIds={hud.ownedAccessoryIds}
           ownedWinEffectIds={hud.ownedWinEffectIds}
           equippedCosmetics={hud.equippedCosmetics}
+          unlockedCharacterIds={hud.unlockedCharacterIds}
+          equippedCharacterId={hud.equippedCharacterId}
+          unlockedSpecialAbilities={hud.unlockedSpecialAbilities}
+          equippedSpecialAbility={hud.equippedSpecialAbility}
           onBuyDailyItem={handleBuyDailyItem}
           onOpenAccessoryCrate={handleOpenAccCrate}
           onOpenWinEffectCrate={handleOpenWinCrate}
+          onBuyCharacter={handleBuyCharacter}
+          onEquipCharacter={handleEquipCharacter}
+          onBuySecretAbility={handleBuySecretAbility}
+          onEquipSpecialAbility={handleEquipSpecialAbility}
           onEquipAccessory={handleEquipAccessory}
           onEquipWinEffect={handleEquipWinEffect}
           onPreviewWinEffect={handlePreviewWinEffect}
+          onCrateOpen={handleCrateOpen}
+          onCrateTick={handleCrateTick}
+          onRarityReveal={handleRarityReveal}
           onClose={() => setShopOpen(false)}
         />
       )}
@@ -718,6 +854,7 @@ export default function App() {
         <GraphicsSettingsModal
           settings={hud.graphics}
           driving={hud.driving}
+          environment={hud.environment}
           controlLayout={hud.controlLayout}
           equippedTitleId={hud.equippedTitleId}
           unlockedTitleIds={hud.unlockedTitleIds}
@@ -729,6 +866,7 @@ export default function App() {
           frameMs={hud.frameMs}
           onChange={handleGraphicsChange}
           onDrivingChange={handleDrivingChange}
+          onEnvironmentChange={handleEnvironmentChange}
           onControlLayoutChange={handleControlLayoutChange}
           onResetControlLayout={handleResetControlLayout}
           onOpenControlEditor={() => {

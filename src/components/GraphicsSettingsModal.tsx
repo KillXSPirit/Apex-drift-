@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Award, Check, Compass, Gauge, Lock, Move, RotateCcw, Shield, SlidersHorizontal, Sparkles, Sun, X } from 'lucide-react';
+import { Award, Check, CloudRain, Compass, Gauge, Lock, Moon, Move, RotateCcw, Shield, SlidersHorizontal, Sparkles, Sun, Sunset, X } from 'lucide-react';
 import { getTitleExclusiveAccessories } from '../game/cosmetics';
 import {
   AssistLevel,
   AutoCenterSpeed,
   ControlLayoutSettings,
   DrivingSettings,
+  EnvironmentSettings,
   FpsTarget,
   GraphicsQuality,
   GraphicsSettings,
@@ -13,11 +14,14 @@ import {
   PlayerTitleId,
   QUALITY_PRESETS,
   SteerSensitivity,
+  TimeOfDay,
+  WeatherMode,
 } from '../game/types';
 
 interface GraphicsSettingsModalProps {
   settings: GraphicsSettings;
   driving: DrivingSettings;
+  environment: EnvironmentSettings;
   controlLayout: ControlLayoutSettings;
   equippedTitleId: PlayerTitleId;
   unlockedTitleIds: PlayerTitleId[];
@@ -29,6 +33,7 @@ interface GraphicsSettingsModalProps {
   frameMs: number;
   onChange: (patch: Partial<GraphicsSettings>) => void;
   onDrivingChange: (patch: Partial<DrivingSettings>) => void;
+  onEnvironmentChange: (patch: Partial<EnvironmentSettings>) => void;
   onControlLayoutChange: (layout: ControlLayoutSettings) => void;
   onResetControlLayout: () => void;
   onOpenControlEditor: () => void;
@@ -40,6 +45,7 @@ interface GraphicsSettingsModalProps {
 export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
   settings,
   driving,
+  environment,
   controlLayout,
   equippedTitleId,
   unlockedTitleIds,
@@ -51,6 +57,7 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
   frameMs,
   onChange,
   onDrivingChange,
+  onEnvironmentChange,
   onControlLayoutChange,
   onResetControlLayout,
   onOpenControlEditor,
@@ -239,6 +246,59 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
                     Settings → Apps → Safari → Advanced → Feature Flags.
                   </p>
                 )}
+              </div>
+
+              {/* Time of Day & Weather */}
+              <div className="border-t border-white/10 pt-4">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-slate-300 uppercase">
+                  <Sun className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Lighting &amp; Weather</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { id: 'day', label: 'Day', icon: Sun, activeClass: 'bg-sky-400 text-slate-950 ring-2 ring-sky-200' },
+                    { id: 'sunset', label: 'Sunset', icon: Sunset, activeClass: 'bg-amber-400 text-slate-950 ring-2 ring-amber-200' },
+                    { id: 'night', label: 'Night', icon: Moon, activeClass: 'bg-indigo-400 text-slate-950 ring-2 ring-indigo-200' },
+                  ] as const).map((tod) => {
+                    const Icon = tod.icon;
+                    const active = environment.timeOfDay === tod.id;
+                    return (
+                      <button
+                        key={tod.id}
+                        type="button"
+                        onClick={() => onEnvironmentChange({ timeOfDay: tod.id as TimeOfDay })}
+                        className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl px-2 font-display text-xs font-extrabold transition active:scale-95 ${
+                          active ? tod.activeClass : 'bg-white/8 text-white ring-1 ring-white/12 hover:bg-white/14'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        {tod.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {([
+                    { id: 'clear', label: 'Clear Sky', icon: Sun, activeClass: 'bg-emerald-400 text-slate-950 ring-2 ring-emerald-200' },
+                    { id: 'rain', label: 'Wet Rain', icon: CloudRain, activeClass: 'bg-cyan-400 text-slate-950 ring-2 ring-cyan-200' },
+                  ] as const).map((w) => {
+                    const Icon = w.icon;
+                    const active = environment.weather === w.id;
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => onEnvironmentChange({ weather: w.id as WeatherMode })}
+                        className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-2 font-display text-xs font-extrabold transition active:scale-95 ${
+                          active ? w.activeClass : 'bg-white/8 text-white ring-1 ring-white/12 hover:bg-white/14'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        {w.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Extra Quality Toggles */}

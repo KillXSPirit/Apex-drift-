@@ -8,7 +8,6 @@
     padding: 0;
     width: 100%;
     height: 100%;
-    height: 100dvh;
     overflow: hidden;
     overscroll-behavior: none;
     touch-action: none;
@@ -16,14 +15,19 @@
     user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
-    background: #38bdf8;
+    background: #020617;
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     position: fixed;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
   }
 
   canvas {
     display: block;
+    width: 100%;
+    height: 100%;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
@@ -43,12 +47,12 @@
 }
 
 .safe-bottom {
-  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
 }
 
 .safe-x {
-  padding-left: max(16px, env(safe-area-inset-left));
-  padding-right: max(16px, env(safe-area-inset-right));
+  padding-left: max(14px, env(safe-area-inset-left));
+  padding-right: max(14px, env(safe-area-inset-right));
 }
 
 @keyframes takedownPop {
@@ -105,5 +109,331 @@
 }
 
 .animate-modal {
-  animation: slideUpModal 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideUpModal 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes crateFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) scale(1.03);
+  }
+}
+
+.animate-crate-float {
+  animation: crateFloat 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes crateRaysSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-crate-rays {
+  animation: crateRaysSpin 18s linear infinite;
+  will-change: transform;
+}
+
+@keyframes crateShake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1.04);
+  }
+  20% {
+    transform: translate3d(-5px, -2px, 0) rotate(-3deg) scale(1.08);
+  }
+  40% {
+    transform: translate3d(5px, -4px, 0) rotate(3deg) scale(1.1);
+  }
+  60% {
+    transform: translate3d(-4px, -2px, 0) rotate(-2deg) scale(1.08);
+  }
+  80% {
+    transform: translate3d(4px, 0, 0) rotate(2deg) scale(1.05);
+  }
+}
+
+.animate-crate-shake {
+  animation: crateShake 0.42s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes revealPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) translate3d(0, 14px, 0);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.05) translate3d(0, -3px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.animate-reveal-pop {
+  animation: revealPop 0.46s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes cardSheen {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+  }
+  45%, 100% {
+    transform: translate3d(220%, 0, 0) skewX(-20deg);
+  }
+}
+
+.animate-sheen {
+  animation: cardSheen 4.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes shockRing {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.8);
+  }
+}
+
+.animate-shock-ring {
+  animation: shockRing 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes shockRingLoop {
+  0% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(0.32);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.6);
+  }
+}
+
+.animate-shock-ring-loop {
+  animation: shockRingLoop 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes cutsceneFlash {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.88;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-cutscene-flash {
+  animation: cutsceneFlash 0.72s ease-out forwards;
+  will-change: opacity;
+}
+
+@keyframes cutsceneZoom {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(-8deg);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1.12) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-cutscene-zoom {
+  animation: cutsceneZoom 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes letterboxTop {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(0%);
+  }
+}
+
+.animate-letterbox-top {
+  animation: letterboxTop 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform;
+}
+
+@keyframes letterboxBottom {
+  0% {
+    transform: translateY(100%);
+  }
+  100% {
+    transform: translateY(0%);
+  }
+}
+
+.animate-letterbox-bottom {
+  animation: letterboxBottom 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform;
+}
+
+@keyframes purchasePop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.92);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.03);
+  }
+  84% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.97);
+  }
+}
+
+.animate-purchase-pop {
+  animation: purchasePop 2.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes crateLidPop {
+  0% {
+    transform: scale(0.75) rotateY(-12deg) rotateX(6deg);
+    opacity: 0;
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.02) rotateY(8deg) rotateX(-5deg);
+  }
+  44% {
+    transform: scale(0.96) rotateZ(-4deg) translateY(4px);
+  }
+  58% {
+    transform: scale(1.05) rotateZ(4deg) translateY(-4px);
+  }
+  72% {
+    transform: scale(0.98) rotateZ(-3deg) translateY(2px);
+  }
+  88% {
+    transform: scale(1.16) rotateX(12deg) translateY(-10px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.38) rotateX(18deg) translateY(-22px);
+    opacity: 0;
+  }
+}
+
+.animate-crate-lid-pop {
+  animation: crateLidPop 0.92s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes crateInnerFlash {
+  0%, 48% {
+    opacity: 0;
+  }
+  78% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.animate-crate-inner-flash {
+  animation: crateInnerFlash 0.92s ease-out forwards;
+  will-change: opacity;
+}
+
+@keyframes rewardParticle {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.3);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(-50% + var(--tx, 0px)), calc(-50% + var(--ty, 0px)), 0) scale(1.15);
+  }
+}
+
+.animate-reward-particle {
+  animation: rewardParticle 1.25s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes scoreBump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-score-bump {
+  animation: scoreBump 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+@keyframes fadeInSoft {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeInSoft 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes confettiDrift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift-x, 20px), 170px, 0) rotate(320deg);
+  }
+}
+
+.animate-confetti {
+  animation: confettiDrift 2.6s linear infinite;
+  will-change: transform, opacity;
 }

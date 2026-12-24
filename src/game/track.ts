@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ProceduralTextures } from './textures';
-import { getLevelTheme, LevelThemeSpec, WorldId } from './types';
+import { getLevelTheme, LevelThemeSpec, TimeOfDay, WeatherMode, WorldId } from './types';
 
 export interface TrackSample {
   s: number;
@@ -65,6 +65,7 @@ export interface SkyTrack {
   wrapS: (s: number) => number;
   updateAtmosphere: (dt: number, elapsedClock: number) => void;
   updateCoins: (dt: number, elapsedClock: number) => void;
+  setEnvironmentStyle: (timeOfDay: TimeOfDay, weather: WeatherMode) => void;
   collectCoin: (idx: number) => void;
   resetCoins: () => void;
   dispose: () => void;
@@ -115,39 +116,39 @@ function buildLevelControlPoints(
 
     if (archIndex === 0) {
       // Grand Sweeper: sweeping asymmetrical wide GP circuit
-      r = 192 + Math.sin(t * 2 + 0.4) * 38 + Math.cos(t * 3 - 0.5) * 26;
-      stretchX = 1.18;
-      stretchZ = 0.88;
-      elev = 18 + Math.sin(t * 2 + elevPhase) * 9;
+      r = 256 + Math.sin(t * 2 + 0.4) * 50 + Math.cos(t * 3 - 0.5) * 34;
+      stretchX = 1.2;
+      stretchZ = 0.9;
+      elev = 19 + Math.sin(t * 2 + elevPhase) * 10;
     } else if (archIndex === 1) {
       // Twin Hairpin: long opposing straights capped with dramatic switchbacks
-      r = 178 + Math.cos(t * 2) * 76 + Math.sin(t * 4) * 18;
-      stretchX = 0.82;
-      stretchZ = 1.24;
-      elev = 20 + Math.cos(t * 2 + elevPhase) * 11;
+      r = 238 + Math.cos(t * 2) * 98 + Math.sin(t * 4) * 24;
+      stretchX = 0.84;
+      stretchZ = 1.26;
+      elev = 21 + Math.cos(t * 2 + elevPhase) * 12;
     } else if (archIndex === 2) {
       // Figure-S Bend: snaking fast chicane rhythm around the center
-      r = 194 + Math.sin(t * 3 + 0.2) * 44 + Math.sin(t * 5) * 14;
-      stretchX = 1.1;
-      stretchZ = 0.96;
-      elev = 17 + Math.sin(t * 3 + elevPhase) * 8;
+      r = 258 + Math.sin(t * 3 + 0.2) * 58 + Math.sin(t * 5) * 18;
+      stretchX = 1.12;
+      stretchZ = 0.98;
+      elev = 18 + Math.sin(t * 3 + elevPhase) * 9;
     } else if (archIndex === 3) {
       // Star Chicane: sharp alternating five-corner arcade speedway
-      r = 192 + Math.cos(t * 5 + rotOffset) * 36 + Math.sin(t * 2) * 22;
-      elev = 19 + Math.sin(t * 4 + elevPhase) * 7;
+      r = 256 + Math.cos(t * 5 + rotOffset) * 46 + Math.sin(t * 2) * 28;
+      elev = 20 + Math.sin(t * 4 + elevPhase) * 8;
     } else if (archIndex === 4) {
       // Canyon Oval: ultra-fast banked stadium oval with gentle double kinks
-      r = 208 + Math.cos(t * 2) * 56 + Math.sin(t * 6) * 10;
-      stretchX = 0.78;
-      stretchZ = 1.32;
-      elev = 21 + Math.sin(t + elevPhase) * 7;
+      r = 276 + Math.cos(t * 2) * 72 + Math.sin(t * 6) * 14;
+      stretchX = 0.8;
+      stretchZ = 1.34;
+      elev = 22 + Math.sin(t + elevPhase) * 8;
     } else {
       // Sky Clover: dramatic four-leaf sweeping banked drift arena
-      r = 188 + Math.cos(t * 4) * 48 + Math.sin(t * 2 + rotOffset) * 20;
-      elev = 18 + Math.cos(t * 4 + elevPhase) * 9.5;
+      r = 250 + Math.cos(t * 4) * 64 + Math.sin(t * 2 + rotOffset) * 26;
+      elev = 19 + Math.cos(t * 4 + elevPhase) * 10.5;
     }
 
-    const clampedR = THREE.MathUtils.clamp(r + (rng() - 0.5) * 12, 128, 272);
+    const clampedR = THREE.MathUtils.clamp(r + (rng() - 0.5) * 16, 174, 362);
     const angle = t + rotOffset;
     const x = Math.cos(angle) * clampedR * stretchX;
     const z = Math.sin(angle) * clampedR * stretchZ;
@@ -1064,14 +1065,115 @@ export function createSkyTrack(
   }
   addInst(spireGeo, spireMat, spireMats);
 
+  // --- INSTANCED ROADSIDE STREETLIGHTS (2 draw calls total, warm glow in sunset/night!) ---
+  const streetPoleGeo = new THREE.CylinderGeometry(0.14, 0.22, 8.2, 5);
+  const streetBulbGeo = new THREE.BoxGeometry(1.4, 0.28, 0.55);
+  const streetPoleMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const streetBulbMat = new THREE.MeshBasicMaterial({
+    color: 0xfef3c7,
+    transparent: true,
+    opacity: 0.45,
+  });
+  disposables.push(streetPoleGeo, streetBulbGeo, streetPoleMat, streetBulbMat);
+  const streetPoleMats: THREE.Matrix4[] = [];
+  const streetBulbMats: THREE.Matrix4[] = [];
+  for (let i = 6; i < SAMPLE_COUNT; i += 14) {
+    const sm = samples[i];
+    const side = (i / 14) % 2 === 0 ? 1 : -1;
+    const pLeft = sm.right.clone().negate();
+    const pBasis = new THREE.Matrix4().makeBasis(pLeft, sm.normal, sm.tangent);
+    dummy.position
+      .copy(sm.pos)
+      .addScaledVector(sm.right, side * (sm.halfWidth + 1.4))
+      .addScaledVector(sm.normal, 4.0);
+    dummy.quaternion.setFromRotationMatrix(pBasis);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    streetPoleMats.push(dummy.matrix.clone());
+
+    dummy.position
+      .copy(sm.pos)
+      .addScaledVector(sm.right, side * (sm.halfWidth + 0.55))
+      .addScaledVector(sm.normal, 8.05);
+    dummy.updateMatrix();
+    streetBulbMats.push(dummy.matrix.clone());
+  }
+  addInst(streetPoleGeo, streetPoleMat, streetPoleMats);
+  addInst(streetBulbGeo, streetBulbMat, streetBulbMats);
+
+  const setEnvironmentStyle = (timeOfDay: TimeOfDay, weather: WeatherMode) => {
+    const isRain = weather === 'rain';
+    if (timeOfDay === 'night') {
+      skyMat.uniforms.topColor.value.setHex(0x030712);
+      skyMat.uniforms.midColor.value.setHex(isRain ? 0x0b162d : 0x0f172a);
+      skyMat.uniforms.horizonColor.value.setHex(0x1e293b);
+      skyMat.uniforms.warmGlow.value.setHex(0x38bdf8);
+      skyMat.uniforms.lowerTint.value.setHex(0x020617);
+      sunMat.color.setHex(0xe0f2fe);
+      cloudMat.color.setHex(0x334155);
+      cloudMat.emissive.setHex(0x0f172a);
+      cloudMat.emissiveIntensity = 0.25;
+      seaMat.color.setHex(0x0f172a);
+      streetBulbMat.color.setHex(0xfde68a);
+      streetBulbMat.opacity = 0.98;
+      spireMat.opacity = 0.96;
+      portalMat.opacity = 0.72;
+      roadMat.color.setHex(isRain ? 0x94a3b8 : 0xb8c5d6);
+      moteMat.color.setHex(0x7dd3fc);
+      moteMat.opacity = 0.9;
+    } else if (timeOfDay === 'sunset') {
+      skyMat.uniforms.topColor.value.setHex(0x3b0764);
+      skyMat.uniforms.midColor.value.setHex(0xc2410c);
+      skyMat.uniforms.horizonColor.value.setHex(0xfcd34d);
+      skyMat.uniforms.warmGlow.value.setHex(0xfef08a);
+      skyMat.uniforms.lowerTint.value.setHex(0xfb923c);
+      sunMat.color.setHex(0xfde047);
+      cloudMat.color.setHex(0xfed7aa);
+      cloudMat.emissive.setHex(0xf97316);
+      cloudMat.emissiveIntensity = 0.34;
+      seaMat.color.setHex(0xfdba74);
+      streetBulbMat.color.setHex(0xfef08a);
+      streetBulbMat.opacity = 0.88;
+      spireMat.opacity = 0.92;
+      portalMat.opacity = 0.6;
+      roadMat.color.setHex(isRain ? 0xc2b6a8 : 0xfed7aa);
+      moteMat.color.setHex(0xfde047);
+      moteMat.opacity = 0.82;
+    } else {
+      skyMat.uniforms.topColor.value.setHex(isRain ? 0x334155 : theme.skyTop);
+      skyMat.uniforms.midColor.value.setHex(isRain ? 0x64748b : theme.skyMid);
+      skyMat.uniforms.horizonColor.value.setHex(isRain ? 0x94a3b8 : theme.skyHorizon);
+      skyMat.uniforms.warmGlow.value.setHex(isRain ? 0xcbd5e1 : theme.warmGlow);
+      skyMat.uniforms.lowerTint.value.setHex(isRain ? 0x64748b : theme.lowerTint);
+      sunMat.color.setHex(isRain ? 0xe2e8f0 : theme.sunColor);
+      cloudMat.color.setHex(isRain ? 0x64748b : theme.cloudColor);
+      cloudMat.emissive.setHex(isRain ? 0x334155 : theme.cloudEmissive);
+      cloudMat.emissiveIntensity = isRain ? 0.14 : isCanyonStyle ? 0.24 : 0.18;
+      seaMat.color.setHex(isRain ? 0x475569 : theme.seaColor);
+      streetBulbMat.color.setHex(isRain ? 0xfef3c7 : 0xe2e8f0);
+      streetBulbMat.opacity = isRain ? 0.8 : 0.38;
+      spireMat.opacity = 0.78;
+      portalMat.opacity = 0.42;
+      roadMat.color.setHex(isRain ? 0xcbd5e1 : theme.roadTint);
+      moteMat.color.setHex(theme.moteColor);
+      moteMat.opacity = 0.72;
+    }
+  };
+
   const updateAtmosphere = (_dt: number, elapsedClock: number) => {
     cloudLayerA.position.x = Math.sin(elapsedClock * 0.14) * 32;
     cloudLayerB.position.x = Math.cos(elapsedClock * 0.11) * 40;
     motes.rotation.y = elapsedClock * 0.025;
   };
 
+  let coinFrameParity = 0;
+  let coinSpinAccum = 0;
   const updateCoins = (dt: number, elapsedClock: number) => {
-    const spin = dt * 3.1;
+    coinSpinAccum += dt;
+    coinFrameParity ^= 1;
+    if (coinFrameParity === 0) return;
+    const spin = coinSpinAccum * 3.1;
+    coinSpinAccum = 0;
     const bob = elapsedClock * 3.4;
     let dirty = false;
     for (let i = 0; i < coins.length; i++) {
@@ -1134,6 +1236,7 @@ export function createSkyTrack(
     wrapS,
     updateAtmosphere,
     updateCoins,
+    setEnvironmentStyle,
     collectCoin,
     resetCoins,
     dispose: () => {

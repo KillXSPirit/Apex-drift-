@@ -21,19 +21,28 @@ export function buildAccessoryRig(spec: AccessorySpec, roofY: number): BuiltAcce
   const primaryMat = new THREE.MeshLambertMaterial({
     color: spec.primaryColor,
     emissive: spec.primaryColor,
-    emissiveIntensity: spec.rarity === 'celestial' ? 0.85 : spec.rarity === 'mythic' ? 0.58 : spec.rarity === 'plasma' ? 0.42 : 0.14,
+    emissiveIntensity:
+      spec.rarity === 'celestial'
+        ? 0.95
+        : spec.rarity === 'mythic'
+          ? 0.72
+          : spec.rarity === 'plasma'
+            ? 0.54
+            : spec.rarity === 'turbo'
+              ? 0.34
+              : 0.2,
   });
   const glowMat = new THREE.MeshBasicMaterial({
     color: spec.primaryColor,
     transparent: true,
-    opacity: spec.slot === 'aura' ? 0.56 : 0.92,
+    opacity: spec.slot === 'aura' ? 0.76 : 0.96,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const secMat = new THREE.MeshBasicMaterial({
     color: spec.secondaryColor,
     transparent: true,
-    opacity: spec.slot === 'aura' ? 0.7 : 0.9,
+    opacity: spec.slot === 'aura' ? 0.86 : 0.94,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });

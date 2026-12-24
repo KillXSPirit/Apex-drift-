@@ -292,6 +292,54 @@ const GuidePreviewStage: React.FC<{ entry: GuideEntry }> = ({ entry }) => {
       }
       break;
     }
+    case 'aero-slingshot': {
+      showRamp = true;
+      carX = 18 + p * 190;
+      const airT = Math.max(0, Math.min(1, (p - 0.16) / 0.72));
+      carY = 84 - Math.sin(airT * Math.PI) * 58;
+      carRot = airT > 0 && airT < 1 ? -18 + airT * 30 : 0;
+      wheelDeg = 0;
+      if (p < 0.24) {
+        cueLabel = 'BOOST RAMP';
+      } else if (p < 0.76) {
+        cueLabel = 'AERO SURGE!';
+        carColor = '#2dd4bf';
+        showRing = true;
+        ringR = 12 + airT * 32;
+        ringOpacity = Math.max(0, 1 - airT * 0.85);
+      } else {
+        cueLabel = '+35 COINS!';
+        carColor = '#14b8a6';
+      }
+      break;
+    }
+    case 'void-rewind': {
+      carY = 72;
+      if (p < 0.2) {
+        carX = 28 + p * 110;
+        wheelDeg = -84;
+        cueLabel = 'FLICK L';
+      } else if (p < 0.36) {
+        carX = 50 + (p - 0.2) * 110;
+        wheelDeg = 84;
+        cueLabel = 'FLICK R';
+      } else if (p < 0.5) {
+        carX = 68 + (p - 0.36) * 110;
+        wheelDeg = -84;
+        cueLabel = 'FLICK L!';
+      } else {
+        carX = 152 + (p - 0.5) * 90;
+        showGhost = true;
+        carOpacity = 0.65;
+        carColor = '#fde047';
+        wheelDeg = 0;
+        cueLabel = 'VOID REWIND!';
+        showRing = true;
+        ringR = 14 + ((p - 0.5) / 0.5) * 38;
+        ringOpacity = Math.max(0, 1 - (p - 0.5) / 0.5);
+      }
+      break;
+    }
   }
 
   return (

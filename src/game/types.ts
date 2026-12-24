@@ -211,6 +211,59 @@ export interface CarAbilitySpec {
   colorHex: string;
 }
 
+export type SpecialAbilityId = 'car' | 'phantom-eclipse' | 'sovereign-overdrive';
+
+export interface SpecialAbilitySpec extends CarAbilitySpec {
+  id: Exclude<SpecialAbilityId, 'car'>;
+  source: 'owner' | 'secret';
+  price?: number;
+  tag: string;
+}
+
+export const SECRET_ABILITY_PRICE = 4500;
+
+export const SPECIAL_ABILITIES: ReadonlyArray<SpecialAbilitySpec> = [
+  {
+    id: 'sovereign-overdrive',
+    name: 'Sovereign Overdrive',
+    shortLabel: 'CROWN',
+    description:
+      'Blasts nearby rivals away, warps ahead +18m in ghost mode, breaks the speed cap (1.72×), fills 100% drift charge, slows rivals & pulls coins across 18m.',
+    cooldownSec: 8,
+    durationSec: 3.4,
+    colorHex: '#fde047',
+    source: 'owner',
+    tag: 'OWNER EXCLUSIVE',
+  },
+  {
+    id: 'phantom-eclipse',
+    name: 'Phantom Eclipse',
+    shortLabel: 'ECLIPSE',
+    description:
+      'Secret void power: warps forward +34m in ghost mode, slows rivals inside an eclipse vortex, surges to 1.62× speed, charges +80% drift & pulls nearby coins.',
+    cooldownSec: 9,
+    durationSec: 2.8,
+    colorHex: '#a855f7',
+    source: 'secret',
+    price: SECRET_ABILITY_PRICE,
+    tag: 'SECRET VAULT',
+  },
+];
+
+export function getSpecialAbilitySpec(id: SpecialAbilityId): SpecialAbilitySpec | null {
+  if (id === 'car') return null;
+  return SPECIAL_ABILITIES.find((a) => a.id === id) ?? null;
+}
+
+export function resolveEffectiveAbility(
+  carId: CarId,
+  equippedSpecial: SpecialAbilityId,
+): CarAbilitySpec {
+  const sp = getSpecialAbilitySpec(equippedSpecial);
+  if (sp) return sp;
+  return getCarSpec(carId).ability;
+}
+
 export interface WorldSpec {
   id: WorldId;
   name: string;
@@ -595,7 +648,7 @@ export const QUALITY_PRESETS: ReadonlyArray<QualityPresetSpec> = [
     label: 'HD',
     tag: 'BALANCED',
     description: 'Sharp visuals & silky 120 FPS performance',
-    targetPixelRatio: 1.2,
+    targetPixelRatio: 1.15,
     shadowMapSize: 512,
     shadowsDefault: true,
     particlesDefault: 'normal',
@@ -607,7 +660,7 @@ export const QUALITY_PRESETS: ReadonlyArray<QualityPresetSpec> = [
     label: 'Ultra',
     tag: 'PRO',
     description: 'Retina crispness with soft shadows & rich glow',
-    targetPixelRatio: 1.8,
+    targetPixelRatio: 1.5,
     shadowMapSize: 1024,
     shadowsDefault: true,
     particlesDefault: 'max',
@@ -619,7 +672,7 @@ export const QUALITY_PRESETS: ReadonlyArray<QualityPresetSpec> = [
     label: '4K',
     tag: 'MAX',
     description: 'Supersampled 4K edges & cinema shadows',
-    targetPixelRatio: 2.75,
+    targetPixelRatio: 2.25,
     shadowMapSize: 2048,
     shadowsDefault: true,
     particlesDefault: 'max',
@@ -632,6 +685,122 @@ export function getQualityPreset(id: GraphicsQuality): QualityPresetSpec {
   return QUALITY_PRESETS.find((q) => q.id === id) ?? QUALITY_PRESETS[2];
 }
 
+export type TimeOfDay = 'day' | 'sunset' | 'night';
+export type WeatherMode = 'clear' | 'rain';
+export type GarageCameraPreset = 'overview' | 'front' | 'rear' | 'wheels';
+
+export interface EnvironmentSettings {
+  timeOfDay: TimeOfDay;
+  weather: WeatherMode;
+}
+
+export const DEFAULT_ENVIRONMENT_SETTINGS: EnvironmentSettings = {
+  timeOfDay: 'day',
+  weather: 'clear',
+};
+
+export type CarStance = 'stock' | 'lowered' | 'slammed' | 'lifted';
+export type CarSpoilerMode = 'stock' | 'carbon' | 'tall' | 'none';
+
+export interface CarUpgrades {
+  engine: number; // 0-3
+  tires: number; // 0-3
+  turbo: number; // 0-3
+  aero: number; // 0-3
+}
+
+export interface CarCustomization {
+  paintHex: string | null; // null = factory color
+  rimHex: string | null; // null = factory rim
+  stance: CarStance;
+  spoilerMode: CarSpoilerMode;
+  upgrades: CarUpgrades;
+}
+
+export const DEFAULT_CAR_CUSTOMIZATION: CarCustomization = {
+  paintHex: null,
+  rimHex: null,
+  stance: 'stock',
+  spoilerMode: 'stock',
+  upgrades: { engine: 0, tires: 0, turbo: 0, aero: 0 },
+};
+
+export const PAINT_SWATCHES: ReadonlyArray<{ name: string; hex: string | null }> = [
+  { name: 'Factory', hex: null },
+  { name: 'Crimson', hex: '#ef4444' },
+  { name: 'Sunset', hex: '#f97316' },
+  { name: 'Solar', hex: '#facc15' },
+  { name: 'Emerald', hex: '#10b981' },
+  { name: 'Hyper Cyan', hex: '#06b6d4' },
+  { name: 'Sapphire', hex: '#2563eb' },
+  { name: 'Ultraviolet', hex: '#7c3aed' },
+  { name: 'Sakura', hex: '#f472b6' },
+  { name: 'Pearl White', hex: '#f8fafc' },
+  { name: 'Slate', hex: '#334155' },
+  { name: 'Obsidian', hex: '#0f172a' },
+];
+
+export const RIM_SWATCHES: ReadonlyArray<{ name: string; hex: string | null }> = [
+  { name: 'Factory', hex: null },
+  { name: 'Chrome', hex: '#e2e8f0' },
+  { name: 'Gold', hex: '#facc15' },
+  { name: 'Copper', hex: '#fb923c' },
+  { name: 'Cyan', hex: '#22d3ee' },
+  { name: 'Magenta', hex: '#e879f9' },
+  { name: 'Crimson', hex: '#f43f5e' },
+  { name: 'Lime', hex: '#4ade80' },
+  { name: 'Stealth', hex: '#1e293b' },
+];
+
+export const UPGRADE_META: ReadonlyArray<{
+  key: keyof CarUpgrades;
+  label: string;
+  desc: string;
+  colorHex: string;
+  costs: readonly [number, number, number];
+}> = [
+  {
+    key: 'engine',
+    label: 'Engine',
+    desc: 'Top speed & acceleration',
+    colorHex: '#f97316',
+    costs: [180, 420, 850],
+  },
+  {
+    key: 'tires',
+    label: 'Tires',
+    desc: 'Corner grip & drift control',
+    colorHex: '#22d3ee',
+    costs: [160, 380, 780],
+  },
+  {
+    key: 'turbo',
+    label: 'Turbo',
+    desc: 'Boost surge & charge rate',
+    colorHex: '#a855f7',
+    costs: [200, 460, 920],
+  },
+  {
+    key: 'aero',
+    label: 'Aero',
+    desc: 'High-speed stability & air spin',
+    colorHex: '#4ade80',
+    costs: [150, 360, 740],
+  },
+];
+
+export function computeEffectiveCarStats(
+  spec: CarSpec,
+  custom?: CarCustomization,
+): { speed: number; drift: number; boost: number; maxMph: number } {
+  const u = custom?.upgrades ?? DEFAULT_CAR_CUSTOMIZATION.upgrades;
+  const speed = Math.min(100, spec.stats.speed + u.engine * 4 + u.aero * 1);
+  const drift = Math.min(100, spec.stats.drift + u.tires * 4 + u.aero * 2);
+  const boost = Math.min(100, spec.stats.boost + u.turbo * 5);
+  const maxMph = Math.round(spec.maxMphDisplay + u.engine * 8 + u.turbo * 4);
+  return { speed, drift, boost, maxMph };
+}
+
 export interface SaveData {
   coins: number;
   level: number;
@@ -642,12 +811,28 @@ export interface SaveData {
   equippedTitleId: PlayerTitleId;
   selectedWorldId: WorldId;
   bestTime: number | null;
+  bestDriftScore?: number;
   graphics: GraphicsSettings;
   driving: DrivingSettings;
   controlLayout: ControlLayoutSettings;
+  environment?: EnvironmentSettings;
+  carCustomizations?: Partial<Record<CarId, CarCustomization>>;
   ownedAccessoryIds: string[];
   ownedWinEffectIds: string[];
   equippedCosmetics: EquippedCosmetics;
+  unlockedSpecialAbilities: SpecialAbilityId[];
+  equippedSpecialAbility: SpecialAbilityId;
+  unlockedCharacterIds: string[];
+  equippedCharacterId: string;
+}
+
+export interface PodiumEntry {
+  position: number;
+  name: string;
+  carId: CarId;
+  colorHex: string;
+  isPlayer: boolean;
+  timeGapSec: number;
 }
 
 export interface TakedownPopup {
@@ -663,6 +848,7 @@ export interface TelemetryFrame {
   driftAngleDeg: number;
   driftCharge: number;
   driftCharged: boolean;
+  driftTier: 0 | 1 | 2 | 3;
   isDrifting: boolean;
   boostActive: boolean;
   boostRemaining: number;
@@ -671,6 +857,8 @@ export interface TelemetryFrame {
   driftCombo: number;
   airborne: boolean;
   airSpinDeg: number;
+  skyFloating: boolean;
+  skyFloatLift: number;
   tiltDeg: number;
   gear: number;
   rpmRatio: number;
@@ -679,6 +867,12 @@ export interface TelemetryFrame {
   abilityReadyPct: number;
   abilityActive: boolean;
   abilityCooldownSec: number;
+  liveDriftScore: number;
+  driftMultiplier: number;
+  driftLabel: string;
+  driftBonusTag: string;
+  bestDriftScore: number;
+  handbrakeActive: boolean;
 }
 
 export interface RaceRewards {
@@ -721,14 +915,24 @@ export interface HudSnapshot {
   raceCoins: number;
   raceTime: number;
   bestTime: number | null;
+  bestDriftScore: number;
+  raceDriftScore: number;
   muted: boolean;
   musicOn: boolean;
   graphics: GraphicsSettings;
   driving: DrivingSettings;
   controlLayout: ControlLayoutSettings;
+  environment: EnvironmentSettings;
+  carCustomizations: Partial<Record<CarId, CarCustomization>>;
+  garageCameraPreset: GarageCameraPreset;
   ownedAccessoryIds: string[];
   ownedWinEffectIds: string[];
   equippedCosmetics: EquippedCosmetics;
+  unlockedSpecialAbilities: SpecialAbilityId[];
+  equippedSpecialAbility: SpecialAbilityId;
+  unlockedCharacterIds: string[];
+  equippedCharacterId: string;
+  podiumStandings: PodiumEntry[];
   renderWidth: number;
   renderHeight: number;
   renderScalePct: number;
@@ -1131,7 +1335,9 @@ export type GuideDemoId =
   | 'phase-blink'
   | 'mega-hop'
   | 'slip-cancel'
-  | 'ghost-vault';
+  | 'ghost-vault'
+  | 'aero-slingshot'
+  | 'void-rewind';
 
 export interface GuideEntry {
   id: GuideDemoId;
@@ -1325,5 +1531,35 @@ export const GUIDE_ENTRIES: ReadonlyArray<GuideEntry> = [
       'Phase cleanly ahead +26m through mid-air traffic!',
     ],
     proTip: 'Stack Ghost Vault after a Sky Fling for massive distance skips.',
+  },
+  {
+    id: 'aero-slingshot',
+    category: 'trick',
+    name: 'Aero Slingshot',
+    reward: '+35 Coins & Sky Surge',
+    difficulty: 'Medium',
+    accent: '#2dd4bf',
+    summary: 'Boost off any ramp at blazing speed to ride a cyan sky-tunnel slingshot.',
+    steps: [
+      'Build up a drift boost or Hyper-Snap before a ramp or Sky-Float.',
+      'Hit the ramp straight at 62+ MPH while boosting.',
+      'Blast forward with an instant teal shockwave surge & +35 coins!',
+    ],
+    proTip: 'Works even better right after chaining a Sky Save back onto the road.',
+  },
+  {
+    id: 'void-rewind',
+    category: 'glitch',
+    name: 'Void Rewind',
+    reward: 'Shockwave Skip +40',
+    difficulty: 'Pro',
+    accent: '#facc15',
+    summary: 'Triple-flick while boosting on the ground to trigger a golden ghost shockwave.',
+    steps: [
+      'Activate a turbo boost on any straight or wide corner.',
+      'Rapidly flick steering Left → Right → Left within 0.55s.',
+      'Blast nearby rivals back, warp +18m in ghost mode & grab +40 coins!',
+    ],
+    proTip: 'Save this for packed rival groups to steal 1st place before the finish!',
   },
 ];

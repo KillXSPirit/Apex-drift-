@@ -83,6 +83,10 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
         } else if (t.isDrifting) {
           sText = t.driftCombo >= 2 ? `COMBO ×${t.driftCombo}` : 'CHARGING';
           sCol = '#fde047';
+        } else if (t.skyFloating) {
+          const liftPct = Math.round(t.skyFloatLift * 100);
+          sText = t.skyFloatLift < 0.48 ? `SINKING · ${liftPct}%` : `GLIDE · ${liftPct}%`;
+          sCol = t.skyFloatLift < 0.48 ? '#fb7185' : t.skyFloatLift >= 0.9 ? '#fde047' : '#38bdf8';
         } else if (t.airborne) {
           sText = 'AIRBORNE';
           sCol = '#67e8f9';
@@ -101,19 +105,27 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
       }
 
       if (boostBarRef.current) {
-        const pct = Math.max(0, Math.min(100, Math.round((t.boostActive ? t.boostRemaining : t.driftCharge) * 100)));
+        const pct = t.skyFloating
+          ? Math.max(0, Math.min(100, Math.round(t.skyFloatLift * 100)))
+          : Math.max(0, Math.min(100, Math.round((t.boostActive ? t.boostRemaining : t.driftCharge) * 100)));
         if (pct !== c.barPct) {
           c.barPct = pct;
           boostBarRef.current.style.width = `${pct}%`;
         }
-        const barCol = t.phaseBlinkActive
-          ? '#67e8f9'
-          : t.hyperSnapActive
-            ? '#a855f7'
-            : t.boostActive
-              ? '#f97316'
-              : t.driftCharged
-                ? '#38bdf8'
+        const barCol = t.skyFloating
+          ? t.skyFloatLift < 0.48
+            ? '#fb7185'
+            : t.skyFloatLift >= 0.9
+              ? '#fde047'
+              : '#38bdf8'
+          : t.phaseBlinkActive
+            ? '#67e8f9'
+            : t.hyperSnapActive
+              ? '#a855f7'
+              : t.boostActive
+                ? '#f97316'
+                : t.driftCharged
+                  ? '#38bdf8'
                 : carId === 'delivery-pickup'
                   ? '#4ade80'
                   : carId === 'cyber-electric'

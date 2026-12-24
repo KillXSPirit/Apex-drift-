@@ -1,0 +1,154 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Hardened Global Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id, maxLen) {
+      return id is string && id.size() >= 1 && id.size() <= maxLen && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 64));
+    }
+
+    function isValidEquippedCosmetics(m) {
+      return m is map
+        && m.keys().hasAll(['roof', 'rear', 'aura', 'underglow', 'winEffect'])
+        && m.keys().hasOnly(['roof', 'rear', 'aura', 'underglow', 'winEffect'])
+        && (m.roof == null || isValidShortId(m.roof, 64))
+        && (m.rear == null || isValidShortId(m.rear, 64))
+        && (m.aura == null || isValidShortId(m.aura, 64))
+        && (m.underglow == null || isValidShortId(m.underglow, 64))
+        && isValidShortId(m.winEffect, 64);
+    }
+
+    function isValidSettingsMap(s) {
+      return s is map
+        && s.keys().hasAll([
+          'graphics', 'driving', 'controlLayout', 'environment',
+          'haptics', 'audio', 'camera', 'gameplay', 'overlay'
+        ])
+        && s.keys().hasOnly([
+          'graphics', 'driving', 'controlLayout', 'environment',
+          'haptics', 'audio', 'camera', 'gameplay', 'overlay'
+        ]);
+    }
+
+    // Pillar 2: Strict Validation Blueprint for PlayerSave
+    function isValidPlayerSave(data) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'coins', 'level', 'mapSeed',
+          'equippedCarId', 'unlockedCarIds', 'equippedTitleId', 'unlockedTitleIds',
+          'selectedWorldId', 'bestTimeMs', 'bestDriftScore',
+          'ownedAccessoryIds', 'ownedWinEffectIds', 'equippedCosmetics',
+          'unlockedSpecialAbilities', 'equippedSpecialAbility',
+          'unlockedCharacterIds', 'equippedCharacterId',
+          'carCustomizations', 'settings', 'schemaVersion',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'coins', 'level', 'mapSeed',
+          'equippedCarId', 'unlockedCarIds', 'equippedTitleId', 'unlockedTitleIds',
+          'selectedWorldId', 'bestTimeMs', 'bestDriftScore',
+          'ownedAccessoryIds', 'ownedWinEffectIds', 'equippedCosmetics',
+          'unlockedSpecialAbilities', 'equippedSpecialAbility',
+          'unlockedCharacterIds', 'equippedCharacterId',
+          'carCustomizations', 'settings', 'schemaVersion',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
+        && data.coins is int && data.coins >= 0 && data.coins <= 100000000
+        && data.level is int && data.level >= 1 && data.level <= 9999
+        && data.mapSeed is int && data.mapSeed >= 1 && data.mapSeed <= 9999999
+        && isValidShortId(data.equippedCarId, 40)
+        && isValidStringList(data.unlockedCarIds, 32) && data.unlockedCarIds.size() >= 1
+        && isValidShortId(data.equippedTitleId, 40)
+        && isValidStringList(data.unlockedTitleIds, 32) && data.unlockedTitleIds.size() >= 1
+        && data.selectedWorldId is string && data.selectedWorldId.size() <= 32
+        && data.selectedWorldId in ['sky-circuit', 'sunset-canyon']
+        && data.bestTimeMs is int && data.bestTimeMs >= 0 && data.bestTimeMs <= 36000000
+        && data.bestDriftScore is int && data.bestDriftScore >= 0 && data.bestDriftScore <= 100000000
+        && isValidStringList(data.ownedAccessoryIds, 160)
+        && isValidStringList(data.ownedWinEffectIds, 64) && data.ownedWinEffectIds.size() >= 1
+        && isValidEquippedCosmetics(data.equippedCosmetics)
+        && isValidStringList(data.unlockedSpecialAbilities, 16)
+        && data.equippedSpecialAbility is string && data.equippedSpecialAbility.size() <= 32
+        && data.equippedSpecialAbility in ['car', 'phantom-eclipse', 'sovereign-overdrive']
+        && isValidStringList(data.unlockedCharacterIds, 32) && data.unlockedCharacterIds.size() >= 1
+        && isValidShortId(data.equippedCharacterId, 48)
+        && data.carCustomizations is map && data.carCustomizations.size() <= 20
+        && isValidSettingsMap(data.settings)
+        && data.schemaVersion is int && data.schemaVersion == 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isSaveSyncAction() {
+      return incoming().updatedAt == request.time && incoming().schemaVersion == 1;
+    }
+
+    match /players/{playerId} {
+      // Owner-only private read; disable collection listing and deletion
+      allow get: if isSignedIn() && isValidId(playerId) && playerId == request.auth.uid;
+      allow list: if false;
+      allow delete: if false;
+
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(playerId)
+        && playerId == request.auth.uid
+        && isValidPlayerSave(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(playerId)
+        && playerId == request.auth.uid
+        && isValidPlayerSave(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSaveSyncAction() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'coins', 'level', 'mapSeed',
+            'equippedCarId', 'unlockedCarIds', 'equippedTitleId', 'unlockedTitleIds',
+            'selectedWorldId', 'bestTimeMs', 'bestDriftScore',
+            'ownedAccessoryIds', 'ownedWinEffectIds', 'equippedCosmetics',
+            'unlockedSpecialAbilities', 'equippedSpecialAbility',
+            'unlockedCharacterIds', 'equippedCharacterId',
+            'carCustomizations', 'settings', 'schemaVersion', 'updatedAt'
+          ])
+        );
+    }
+  }
+}

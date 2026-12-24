@@ -179,12 +179,24 @@ export class EffectsPool {
     this.skidCursor = (this.skidCursor + 1) % this.maxSkids;
   }
 
+  public getActiveCounts(): { particles: number; rings: number } {
+    let particles = 0;
+    for (let i = 0; i < this.maxParticles; i++) {
+      if (this.particles[i].active) particles++;
+    }
+    let rings = 0;
+    for (let i = 0; i < this.maxRings; i++) {
+      if (this.rings[i].active) rings++;
+    }
+    return { particles, rings };
+  }
+
   public spawnSmoke(
     x: number,
     y: number,
     z: number,
     intensity = 1,
-    tint: 'white' | 'blue' | 'orange' | 'purple' | 'gold' | 'pink' | 'emerald' = 'white',
+    tint: 'white' | 'blue' | 'orange' | 'purple' | 'gold' | 'pink' | 'emerald' | 'spray' = 'white',
   ): void {
     const idx = this.particleCursor;
     const p = this.particles[idx];
@@ -194,14 +206,14 @@ export class EffectsPool {
     p.x = x + (Math.random() - 0.5) * 0.35;
     p.y = y + 0.12;
     p.z = z + (Math.random() - 0.5) * 0.35;
-    p.vx = (Math.random() - 0.5) * 2.4;
-    p.vy = 1.6 + Math.random() * 2.2;
-    p.vz = (Math.random() - 0.5) * 2.4;
+    p.vx = (Math.random() - 0.5) * (tint === 'spray' ? 3.2 : 2.4);
+    p.vy = (tint === 'spray' ? 2.4 : 1.6) + Math.random() * 2.2;
+    p.vz = (Math.random() - 0.5) * (tint === 'spray' ? 3.2 : 2.4);
     p.age = 0;
-    p.life = 0.42 + Math.random() * 0.28;
-    p.size = (0.65 + Math.random() * 0.55) * Math.min(1.4, intensity);
+    p.life = (tint === 'spray' ? 0.32 : 0.42) + Math.random() * 0.25;
+    p.size = (tint === 'spray' ? 0.48 : 0.65 + Math.random() * 0.55) * Math.min(1.4, intensity);
     p.color =
-      tint === 'blue'
+      tint === 'blue' || tint === 'spray'
         ? this._colorBlue
         : tint === 'orange'
           ? this._colorOrange

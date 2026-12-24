@@ -7,6 +7,7 @@ import {
   RARITY_META,
   WinEffectSpec,
 } from '../game/cosmetics';
+import { haptics } from '../game/haptics';
 import { CosmeticArt, SHOP_ART } from './CosmeticArt';
 
 export interface CrateRollResult {
@@ -177,6 +178,7 @@ export const CrateCutsceneOverlay: React.FC<CrateCutsceneOverlayProps> = ({
       tickTimers.push(
         window.setTimeout(() => {
           onTickRef.current?.(0.84 + p * 0.48);
+          haptics.trigger('crateTick');
         }, delayMs),
       );
     }
@@ -184,6 +186,7 @@ export const CrateCutsceneOverlay: React.FC<CrateCutsceneOverlayProps> = ({
     const doneTimer = window.setTimeout(() => {
       if (!completedRef.current) {
         completedRef.current = true;
+        haptics.trigger('crateReveal');
         onCompleteRef.current();
       }
     }, 3150);
@@ -198,6 +201,7 @@ export const CrateCutsceneOverlay: React.FC<CrateCutsceneOverlayProps> = ({
   const handleSkip = () => {
     if (completedRef.current) return;
     completedRef.current = true;
+    haptics.trigger('crateReveal');
     onCompleteRef.current();
   };
 

@@ -109,6 +109,9 @@ function buildLevelControlPoints(
   const elevPhase = rng() * Math.PI * 2;
   const pts: THREE.Vector3[] = [];
 
+  const rawRadii: number[] = [];
+  const rawStretches: Array<{ x: number; z: number; elev: number }> = [];
+
   for (let i = 0; i < pointCount; i++) {
     const t = (i / pointCount) * Math.PI * 2 * mirror;
     let r = 195;
@@ -118,44 +121,56 @@ function buildLevelControlPoints(
 
     if (archIndex === 0) {
       // Grand Sweeper: sweeping asymmetrical wide GP circuit
-      r = 256 + Math.sin(t * 2 + 0.4) * 50 + Math.cos(t * 3 - 0.5) * 34;
+      r = 256 + Math.sin(t * 2 + 0.4) * 48 + Math.cos(t * 3 - 0.5) * 30;
       stretchX = 1.2;
       stretchZ = 0.9;
-      elev = 19 + Math.sin(t * 2 + elevPhase) * 10;
+      elev = 19 + Math.sin(t * 2 + elevPhase) * 9.5;
     } else if (archIndex === 1) {
       // Twin Hairpin: long opposing straights capped with dramatic switchbacks
-      r = 238 + Math.cos(t * 2) * 98 + Math.sin(t * 4) * 24;
-      stretchX = 0.84;
-      stretchZ = 1.26;
-      elev = 21 + Math.cos(t * 2 + elevPhase) * 12;
+      r = 244 + Math.cos(t * 2) * 86 + Math.sin(t * 4) * 20;
+      stretchX = 0.86;
+      stretchZ = 1.24;
+      elev = 21 + Math.cos(t * 2 + elevPhase) * 11;
     } else if (archIndex === 2) {
       // Figure-S Bend: snaking fast chicane rhythm around the center
-      r = 258 + Math.sin(t * 3 + 0.2) * 58 + Math.sin(t * 5) * 18;
+      r = 258 + Math.sin(t * 3 + 0.2) * 52 + Math.sin(t * 5) * 14;
       stretchX = 1.12;
       stretchZ = 0.98;
-      elev = 18 + Math.sin(t * 3 + elevPhase) * 9;
+      elev = 18 + Math.sin(t * 3 + elevPhase) * 8.5;
     } else if (archIndex === 3) {
       // Star Chicane: sharp alternating five-corner arcade speedway
-      r = 256 + Math.cos(t * 5 + rotOffset) * 46 + Math.sin(t * 2) * 28;
-      elev = 20 + Math.sin(t * 4 + elevPhase) * 8;
+      r = 262 + Math.cos(t * 5 + rotOffset) * 38 + Math.sin(t * 2) * 24;
+      elev = 20 + Math.sin(t * 4 + elevPhase) * 7.5;
     } else if (archIndex === 4) {
       // Canyon Oval: ultra-fast banked stadium oval with gentle double kinks
-      r = 276 + Math.cos(t * 2) * 72 + Math.sin(t * 6) * 14;
-      stretchX = 0.8;
-      stretchZ = 1.34;
-      elev = 22 + Math.sin(t + elevPhase) * 8;
+      r = 276 + Math.cos(t * 2) * 68 + Math.sin(t * 6) * 12;
+      stretchX = 0.82;
+      stretchZ = 1.32;
+      elev = 22 + Math.sin(t + elevPhase) * 7.5;
     } else {
       // Sky Clover: dramatic four-leaf sweeping banked drift arena
-      r = 250 + Math.cos(t * 4) * 64 + Math.sin(t * 2 + rotOffset) * 26;
-      elev = 19 + Math.cos(t * 4 + elevPhase) * 10.5;
+      r = 256 + Math.cos(t * 4) * 52 + Math.sin(t * 2 + rotOffset) * 22;
+      elev = 19 + Math.cos(t * 4 + elevPhase) * 9.5;
     }
 
-    const clampedR = THREE.MathUtils.clamp(r + (rng() - 0.5) * 16, 174, 362) * 1.55;
+    rawRadii.push(THREE.MathUtils.clamp(r + (rng() - 0.5) * 7, 186, 356) * 1.55);
+    rawStretches.push({ x: stretchX, z: stretchZ, elev });
+  }
+
+  // Smooth adjacent radii so corners never self-pinch or kink the road deck triangles
+  for (let i = 0; i < pointCount; i++) {
+    const t = (i / pointCount) * Math.PI * 2 * mirror;
+    const prevR = rawRadii[(i - 1 + pointCount) % pointCount];
+    const currR = rawRadii[i];
+    const nextR = rawRadii[(i + 1) % pointCount];
+    const smoothedR = prevR * 0.2 + currR * 0.6 + nextR * 0.2;
     const angle = t + rotOffset;
-    const x = Math.cos(angle) * clampedR * stretchX;
-    const z = Math.sin(angle) * clampedR * stretchZ;
-    const startFlatten = i === 0 || i === 1 || i === pointCount - 1 ? 0.25 : 1.0;
-    const y = 18 + (elev - 18) * 1.2 * startFlatten;
+    const st = rawStretches[i];
+    const x = Math.cos(angle) * smoothedR * st.x;
+    const z = Math.sin(angle) * smoothedR * st.z;
+    const isStartZone = i <= 2 || i >= pointCount - 2;
+    const startFlatten = isStartZone ? 0.18 : 1.0;
+    const y = 18 + (st.elev - 18) * 1.15 * startFlatten;
     pts.push(new THREE.Vector3(x, y, z));
   }
 
@@ -292,6 +307,20 @@ export function createSkyTrack(
     });
   }
 
+  // Eliminate 1-2 segment flickering holes in guardrails so every open cliff curb is crisp & continuous
+  for (let i = 0; i < SAMPLE_COUNT; i++) {
+    const prevL = samples[(i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT].guardrailLeft;
+    const nextL = samples[(i + 1) % SAMPLE_COUNT].guardrailLeft;
+    if (!samples[i].guardrailLeft && (prevL || nextL) && prevL && nextL) {
+      samples[i].guardrailLeft = true;
+    }
+    const prevR = samples[(i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT].guardrailRight;
+    const nextR = samples[(i + 1) % SAMPLE_COUNT].guardrailRight;
+    if (!samples[i].guardrailRight && (prevR || nextR) && prevR && nextR) {
+      samples[i].guardrailRight = true;
+    }
+  }
+
   const wrapS = (s: number): number => {
     const r = s % totalLength;
     return r < 0 ? r + totalLength : r;
@@ -387,6 +416,9 @@ export function createSkyTrack(
   roadGeo.setIndex(topIndices);
   roadGeo.computeVertexNormals();
 
+  // Keep road stripe scale consistent regardless of generated circuit length
+  textures.road.repeat.set(1, Math.max(36, Math.round(totalLength / 42)));
+
   // MeshLambertMaterial skips expensive PBR IBL cube sampling on 50%+ of screen pixels while keeping shadows & crisp road stripes!
   const roadMat = new THREE.MeshLambertMaterial({
     map: textures.road,
@@ -414,10 +446,10 @@ export function createSkyTrack(
   group.add(sideMesh);
   disposables.push(sideGeo, sideMat);
 
-  // --- CURBS & SAFETY RAILS (instanced, Lambert shading + no shadow cast = huge FPS boost!) ---
-  const segLen = (totalLength / SAMPLE_COUNT) * 0.94;
-  const railBoxGeo = new THREE.BoxGeometry(0.76, 0.95, Math.max(3.6, segLen));
-  const curbGeo = new THREE.BoxGeometry(1.0, 0.28, Math.max(3.4, segLen * 0.95));
+  // --- CURBS & SAFETY RAILS (overlapping 1.07x segLen eliminates corner gaps/cracks completely!) ---
+  const segLen = (totalLength / SAMPLE_COUNT) * 1.07;
+  const railBoxGeo = new THREE.BoxGeometry(0.76, 0.96, Math.max(4.0, segLen));
+  const curbGeo = new THREE.BoxGeometry(1.06, 0.28, Math.max(3.8, segLen));
   const matPrimary = new THREE.MeshLambertMaterial({ color: theme.railPrimary });
   const matAlt = new THREE.MeshLambertMaterial({ color: theme.railAlt });
   disposables.push(railBoxGeo, curbGeo, matPrimary, matAlt);
@@ -589,7 +621,10 @@ export function createSkyTrack(
   const rampMat = new THREE.MeshLambertMaterial({
     map: textures.ramp,
     emissive: new THREE.Color(theme.rampEmissive),
-    emissiveIntensity: 0.32,
+    emissiveIntensity: 0.36,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const rampSideMat = new THREE.MeshLambertMaterial({
     color: theme.railPrimary,
@@ -607,10 +642,12 @@ export function createSkyTrack(
   disposables.push(lipMat);
 
   for (const r of ramps) {
+    // Sink wedge base -0.35m below road plane so banked/crested road curves never reveal a floating air gap underneath
     const rShape = new THREE.Shape();
-    rShape.moveTo(0, 0);
-    rShape.lineTo(r.length, 0);
+    rShape.moveTo(0, -0.35);
+    rShape.lineTo(r.length, -0.35);
     rShape.lineTo(r.length, r.height);
+    rShape.lineTo(0, 0.04);
     rShape.closePath();
 
     const wedgeGeo = new THREE.ExtrudeGeometry(rShape, { depth: r.halfWidth * 2, bevelEnabled: false });
@@ -630,16 +667,16 @@ export function createSkyTrack(
 
     const slopeLen = Math.hypot(r.length, r.height);
     const slopeAngle = Math.atan2(r.height, r.length);
-    const deckGeo = new THREE.PlaneGeometry(r.halfWidth * 2 - 0.15, slopeLen);
+    const deckGeo = new THREE.PlaneGeometry(r.halfWidth * 2 - 0.12, slopeLen);
     deckGeo.rotateX(-Math.PI / 2);
     const deckMesh = new THREE.Mesh(deckGeo, rampMat);
-    deckMesh.position.set(0, r.height * 0.5 + 0.05, 0);
+    deckMesh.position.set(0, r.height * 0.5 + 0.07, 0);
     deckMesh.rotation.x = -slopeAngle;
     wedgeMesh.add(deckMesh);
 
     const lipGeo = new THREE.BoxGeometry(r.halfWidth * 2, 0.28, 0.65);
     const lipMesh = new THREE.Mesh(lipGeo, lipMat);
-    lipMesh.position.set(0, r.height - 0.08, r.length * 0.5 - 0.15);
+    lipMesh.position.set(0, r.height - 0.06, r.length * 0.5 - 0.15);
     wedgeMesh.add(lipMesh);
     disposables.push(wedgeGeo, deckGeo, lipGeo);
   }
@@ -849,8 +886,34 @@ export function createSkyTrack(
   addInst(trunkGeo, trunkMat, trunkMats);
   addInst(leafGeo, leafMat, leafMats);
 
+  // --- DISTANT SKYLINE / CANYON MONOLITHS (1 instanced draw call for horizon scale!) ---
+  const spireMonolithGeo = isCanyonStyle
+    ? new THREE.CylinderGeometry(10, 18, 84, 6)
+    : new THREE.BoxGeometry(18, 76, 18);
+  const spireMonolithMat = new THREE.MeshLambertMaterial({
+    color: isCanyonStyle ? theme.islandBase : theme.pillarColor,
+    flatShading: true,
+  });
+  disposables.push(spireMonolithGeo, spireMonolithMat);
+  const monolithMats: THREE.Matrix4[] = [];
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2 + 0.18;
+    const dist = 540 + (i % 3) * 95;
+    const scaleH = 0.65 + ((i * 7) % 5) * 0.24;
+    dummy.position.set(
+      center.x + Math.cos(ang) * dist,
+      -26 + scaleH * 16,
+      center.z + Math.sin(ang) * dist,
+    );
+    dummy.rotation.set(0, i * 0.6, 0);
+    dummy.scale.set(1 + (i % 2) * 0.45, scaleH, 1 + ((i + 1) % 2) * 0.35);
+    dummy.updateMatrix();
+    monolithMats.push(dummy.matrix.clone());
+  }
+  addInst(spireMonolithGeo, spireMonolithMat, monolithMats);
+
   // --- LOWER CLOUD / CANYON / SEA FLOOR ---
-  const seaGeo = new THREE.CircleGeometry(790, 20);
+  const seaGeo = new THREE.CircleGeometry(920, 22);
   seaGeo.rotateX(-Math.PI / 2);
   const seaMat = new THREE.MeshBasicMaterial({
     color: theme.seaColor,
@@ -941,6 +1004,9 @@ export function createSkyTrack(
     opacity: 0.42,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   disposables.push(gatePillarGeo, gateArchGeo, gateStripGeo, gatePillarMat, gateStripMat);
 

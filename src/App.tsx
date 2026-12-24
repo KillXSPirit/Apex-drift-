@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Car, Check, CloudRain, Coins, Home, Moon, Music, Play, RotateCcw, ShoppingBag, Shuffle, SlidersHorizontal, Sun, Sunset, Volume2, VolumeX } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { BookOpen, Car, Check, Cloud, CloudOff, CloudRain, Coins, Home, Moon, Music, Play, RotateCcw, ShoppingBag, Shuffle, SlidersHorizontal, Sun, Sunset, Volume2, VolumeX } from 'lucide-react';
 import { AbilityButton, AbilityButtonHandle } from './components/AbilityButton';
 import { CarDashboardBox, CarDashboardHandle } from './components/CarDashboardBox';
+import { CloudSavePanel, CloudSyncStatus } from './components/CloudSavePanel';
 import { ControlsLayoutEditor } from './components/ControlsLayoutEditor';
 import { DriftScoreHandle, DriftScoreHud } from './components/DriftScoreHud';
 import { GarageOverlay } from './components/GarageOverlay';
 import { GraphicsSettingsModal } from './components/GraphicsSettingsModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PerformanceOverlay, PerformanceOverlayHandle } from './components/PerformanceOverlay';
 import { PopupLayer, PopupLayerHandle } from './components/PopupLayer';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ShopModal } from './components/ShopModal';
@@ -15,31 +18,60 @@ import { SteeringWheelControl, SteeringWheelHandle } from './components/Steering
 import { TrackMinimap, TrackMinimapHandle } from './components/TrackMinimap';
 import { TrickBookModal } from './components/TrickBookModal';
 import { VictoryPodium } from './components/VictoryPodium';
+import type { SettingsTab } from './components/GraphicsSettingsModal';
 import { DEFAULT_CHARACTER_ID } from './game/characters';
+import {
+  fetchCloudSave,
+  pushCloudSave,
+  serializeCloudFingerprint,
+  signInWithGoogle,
+  signOutCloud,
+  subscribeCloudAuth,
+} from './game/cloudSave';
+import {
+  hasMeaningfulProgress,
+  loadSaveData,
+  mergeSaveData,
+  subscribeSaveChanges,
+} from './game/storage';
 import {
   AccessorySlot,
   CosmeticRarity,
   DailyShopItem,
   DEFAULT_EQUIPPED_COSMETICS,
 } from './game/cosmetics';
+import { haptics } from './game/haptics';
 import { HyperDriftEngine } from './game/HyperDriftEngine';
 import {
+  AudioSettings,
+  CameraSettings,
   CarCustomization,
   CarId,
   CarUpgrades,
   ControlLayoutSettings,
+  DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_CAMERA_SETTINGS,
   DEFAULT_CONTROL_LAYOUT,
   DEFAULT_DRIVING_SETTINGS,
   DEFAULT_ENVIRONMENT_SETTINGS,
+  DEFAULT_GAMEPLAY_SETTINGS,
   DEFAULT_GRAPHICS_SETTINGS,
+  DEFAULT_HAPTICS_SETTINGS,
+  DEFAULT_OVERLAY_SETTINGS,
   DrivingSettings,
   EnvironmentSettings,
+  GameplaySettings,
   GarageCameraPreset,
   getPlayerTitle,
   GraphicsSettings,
+  HapticsSettings,
   HudSnapshot,
+  OverlaySettings,
+  PerfAssistantActionId,
+  PerformanceSnapshot,
   PlayerTitleId,
   resolveEffectiveAbility,
+  SaveData,
   SpecialAbilityId,
   TakedownPopup,
   TelemetryFrame,
@@ -94,6 +126,11 @@ const INITIAL_HUD: HudSnapshot = {
     dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
   },
   environment: { ...DEFAULT_ENVIRONMENT_SETTINGS },
+  haptics: { ...DEFAULT_HAPTICS_SETTINGS },
+  audio: { ...DEFAULT_AUDIO_SETTINGS },
+  camera: { ...DEFAULT_CAMERA_SETTINGS },
+  gameplay: { ...DEFAULT_GAMEPLAY_SETTINGS },
+  overlay: { ...DEFAULT_OVERLAY_SETTINGS },
   carCustomizations: {},
   garageCameraPreset: 'overview',
   ownedAccessoryIds: [],
@@ -135,6 +172,26 @@ function formatTime(sec: number): string {
   return `${mins}:${String(whole).padStart(2, '0')}.${String(hundredths).padStart(2, '0')}`;
 }
 
+function formatCloudError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw) as { error?: string };
+    if (typeof parsed?.error === 'string' && parsed.error) {
+      if (parsed.error.includes('Quota exceeded')) {
+        return 'Daily cloud sync quota reached. Your device save is safe.';
+      }
+      if (parsed.error.includes('insufficient permissions') || parsed.error.includes('PERMISSION_DENIED')) {
+        return 'Cloud permission check failed. Please sign out and sign back in with Google.';
+      }
+      return parsed.error;
+    }
+  } catch {
+    // Plain error string
+  }
+  return raw;
+}
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<HyperDriftEngine | null>(null);
@@ -145,14 +202,35 @@ export default function App() {
   const minimapRef = useRef<TrackMinimapHandle | null>(null);
   const speedLinesRef = useRef<SpeedLinesHandle | null>(null);
   const popupRef = useRef<PopupLayerHandle | null>(null);
+  const perfOverlayRef = useRef<PerformanceOverlayHandle | null>(null);
+  const latestPerfRef = useRef<PerformanceSnapshot | null>(null);
   const boostFlashRef = useRef<HTMLDivElement | null>(null);
   const boostFlashAnimRef = useRef<Animation | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [trickBookOpen, setTrickBookOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('graphics');
+  const [perfSnapForSettings, setPerfSnapForSettings] = useState<PerformanceSnapshot | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
   const [controlEditorOpen, setControlEditorOpen] = useState(false);
+
+  const [authReady, setAuthReady] = useState(false);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>('signed-out');
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [pendingConflict, setPendingConflict] = useState<{ cloudSave: SaveData } | null>(null);
+  const [saveRevision, setSaveRevision] = useState(0);
+
+  const cloudUserRef = useRef<User | null>(null);
+  const cloudDocExistsRef = useRef(false);
+  const lastCloudFingerprintRef = useRef<string>('');
+  const pendingConflictRef = useRef<{ cloudSave: SaveData } | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+  const pendingSaveRef = useRef<SaveData | null>(null);
+
+  pendingConflictRef.current = pendingConflict;
 
   useEffect(() => {
     const el = mountRef.current;
@@ -201,11 +279,17 @@ export default function App() {
       }
     };
 
+    const handlePerfSnapshot = (snap: PerformanceSnapshot) => {
+      latestPerfRef.current = snap;
+      perfOverlayRef.current?.updateTelemetry(snap);
+    };
+
     const engine = new HyperDriftEngine(el, {
       onHudUpdate: setHud,
       onTelemetry: handleTelemetry,
       onPopup: handlePopup,
       onBoostBurst: handleBoostBurst,
+      onPerfSnapshot: handlePerfSnapshot,
     });
     engineRef.current = engine;
 
@@ -214,6 +298,147 @@ export default function App() {
       engineRef.current = null;
     };
   }, []);
+
+  const pushSaveToCloudNow = useCallback(async (user: User, save: SaveData, force = false) => {
+    const fp = serializeCloudFingerprint(save);
+    if (!force && cloudDocExistsRef.current && fp === lastCloudFingerprintRef.current) {
+      return;
+    }
+    setCloudStatus('syncing');
+    setCloudError(null);
+    try {
+      await pushCloudSave(user, save, cloudDocExistsRef.current);
+      cloudDocExistsRef.current = true;
+      lastCloudFingerprintRef.current = fp;
+      setLastSyncedAt(Date.now());
+      setCloudStatus('synced');
+    } catch (err) {
+      setCloudStatus('error');
+      setCloudError(formatCloudError(err, 'Failed to sync save to cloud.'));
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const unsubAuth = subscribeCloudAuth(async (user) => {
+      if (!active) return;
+      cloudUserRef.current = user;
+      setCloudUser(user);
+      setAuthReady(true);
+
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      pendingSaveRef.current = null;
+
+      if (!user) {
+        cloudDocExistsRef.current = false;
+        lastCloudFingerprintRef.current = '';
+        setPendingConflict(null);
+        setCloudStatus('signed-out');
+        setCloudError(null);
+        return;
+      }
+
+      setCloudStatus('syncing');
+      setCloudError(null);
+      try {
+        const res = await fetchCloudSave(user.uid);
+        if (!active || cloudUserRef.current?.uid !== user.uid) return;
+
+        const local = engineRef.current?.getSaveSnapshot() ?? loadSaveData();
+        if (!res.exists || !res.save) {
+          cloudDocExistsRef.current = false;
+          await pushCloudSave(user, local, false);
+          if (!active) return;
+          cloudDocExistsRef.current = true;
+          lastCloudFingerprintRef.current = serializeCloudFingerprint(local);
+          setLastSyncedAt(Date.now());
+          setCloudStatus('synced');
+          return;
+        }
+
+        cloudDocExistsRef.current = true;
+        const localFp = serializeCloudFingerprint(local);
+        const cloudFp = serializeCloudFingerprint(res.save);
+
+        if (localFp === cloudFp) {
+          lastCloudFingerprintRef.current = cloudFp;
+          setLastSyncedAt(res.updatedAtMs ?? Date.now());
+          setCloudStatus('synced');
+        } else if (!hasMeaningfulProgress(local)) {
+          engineRef.current?.importSaveData(res.save, 'replace');
+          lastCloudFingerprintRef.current = cloudFp;
+          setSaveRevision((n) => n + 1);
+          setLastSyncedAt(res.updatedAtMs ?? Date.now());
+          setCloudStatus('synced');
+        } else {
+          setPendingConflict({ cloudSave: res.save });
+          setLastSyncedAt(res.updatedAtMs ?? Date.now());
+          setCloudStatus('synced');
+          setSettingsInitialTab('save');
+          setSettingsOpen(true);
+        }
+      } catch (err) {
+        if (!active) return;
+        setCloudStatus('error');
+        setCloudError(formatCloudError(err, 'Unable to load cloud save.'));
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubAuth();
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsubSave = subscribeSaveChanges((nextSave) => {
+      setSaveRevision((n) => n + 1);
+      const user = cloudUserRef.current;
+      if (!user || pendingConflictRef.current) return;
+
+      const fp = serializeCloudFingerprint(nextSave);
+      if (cloudDocExistsRef.current && fp === lastCloudFingerprintRef.current) return;
+
+      pendingSaveRef.current = nextSave;
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+      syncTimerRef.current = window.setTimeout(() => {
+        syncTimerRef.current = null;
+        const toPush = pendingSaveRef.current;
+        pendingSaveRef.current = null;
+        if (toPush && cloudUserRef.current && !pendingConflictRef.current) {
+          void pushSaveToCloudNow(cloudUserRef.current, toPush);
+        }
+      }, 2500);
+    });
+
+    const handleVisFlush = () => {
+      if (!document.hidden) return;
+      const toPush = pendingSaveRef.current;
+      if (toPush && cloudUserRef.current && !pendingConflictRef.current) {
+        if (syncTimerRef.current !== null) {
+          window.clearTimeout(syncTimerRef.current);
+          syncTimerRef.current = null;
+        }
+        pendingSaveRef.current = null;
+        void pushSaveToCloudNow(cloudUserRef.current, toPush);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisFlush);
+    return () => {
+      unsubSave();
+      document.removeEventListener('visibilitychange', handleVisFlush);
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+    };
+  }, [pushSaveToCloudNow]);
 
   const handleSteerChange = useCallback((value: number) => {
     engineRef.current?.setWheelSteering(value);
@@ -232,6 +457,90 @@ export default function App() {
   const handleDrivingChange = (patch: Partial<DrivingSettings>) => engineRef.current?.setDrivingSettings(patch);
   const handleControlLayoutChange = (layout: ControlLayoutSettings) => engineRef.current?.setControlLayout(layout);
   const handleResetControlLayout = () => engineRef.current?.resetControlLayout();
+  const handleHapticsChange = (patch: Partial<HapticsSettings>) => engineRef.current?.setHapticsSettings(patch);
+  const handleAudioChange = (patch: Partial<AudioSettings>) => engineRef.current?.setAudioSettings(patch);
+  const handleCameraChange = (patch: Partial<CameraSettings>) => engineRef.current?.setCameraSettings(patch);
+  const handleGameplayChange = (patch: Partial<GameplaySettings>) => engineRef.current?.setGameplaySettings(patch);
+  const handleOverlayChange = useCallback((patch: Partial<OverlaySettings>) => {
+    engineRef.current?.setOverlaySettings(patch);
+  }, []);
+  const handleResetOverlayPosition = () => engineRef.current?.resetOverlayPosition();
+  const handleApplyPerfAction = useCallback((actionId: PerfAssistantActionId) => {
+    haptics.trigger('tap');
+    engineRef.current?.applyPerfAssistantAction(actionId);
+    if (latestPerfRef.current) setPerfSnapForSettings(latestPerfRef.current);
+  }, []);
+  const openSettingsModal = useCallback((tab: SettingsTab = 'graphics') => {
+    setSettingsInitialTab(tab);
+    setPerfSnapForSettings(latestPerfRef.current);
+    setSettingsOpen(true);
+  }, []);
+
+  const handleCloudSignIn = useCallback(async () => {
+    setCloudError(null);
+    setCloudStatus('syncing');
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const code = (err as { code?: string } | undefined)?.code;
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setCloudStatus(cloudUserRef.current ? 'synced' : 'signed-out');
+        return;
+      }
+      setCloudStatus('error');
+      setCloudError(err instanceof Error ? err.message : 'Google Sign-In could not complete.');
+    }
+  }, []);
+
+  const handleCloudSignOut = useCallback(async () => {
+    setCloudError(null);
+    await signOutCloud();
+  }, []);
+
+  const handleCloudSyncNow = useCallback(() => {
+    const user = cloudUserRef.current;
+    if (!user) return;
+    const snap = engineRef.current?.getSaveSnapshot() ?? loadSaveData();
+    void pushSaveToCloudNow(user, snap, true);
+  }, [pushSaveToCloudNow]);
+
+  const handleResolveCloudConflict = useCallback(
+    (choice: 'merge' | 'cloud' | 'local') => {
+      const conflict = pendingConflictRef.current;
+      const user = cloudUserRef.current;
+      if (!conflict) return;
+
+      const local = engineRef.current?.getSaveSnapshot() ?? loadSaveData();
+      let resolved: SaveData;
+      if (choice === 'merge') {
+        resolved = mergeSaveData(local, conflict.cloudSave, 'richer');
+        engineRef.current?.importSaveData(resolved, 'replace');
+      } else if (choice === 'cloud') {
+        resolved = conflict.cloudSave;
+        engineRef.current?.importSaveData(resolved, 'replace');
+      } else {
+        resolved = local;
+      }
+
+      setPendingConflict(null);
+      setSaveRevision((n) => n + 1);
+      if (user) {
+        void pushSaveToCloudNow(user, resolved, choice !== 'cloud');
+      }
+    },
+    [pushSaveToCloudNow],
+  );
+
+  const handleImportSave = useCallback(
+    (incoming: SaveData, mode: 'merge' | 'replace') => {
+      const next = engineRef.current?.importSaveData(incoming, mode) ?? incoming;
+      setSaveRevision((n) => n + 1);
+      if (cloudUserRef.current && !pendingConflictRef.current) {
+        void pushSaveToCloudNow(cloudUserRef.current, next, true);
+      }
+    },
+    [pushSaveToCloudNow],
+  );
   const handleBuyDailyItem = (item: DailyShopItem) =>
     engineRef.current?.buyDailyShopItem(item) ?? { ok: false, message: 'Still loading.' };
   const handleOpenAccCrate = () =>
@@ -291,40 +600,21 @@ export default function App() {
       {/* Dedicated isolated WebGL canvas container */}
       <div ref={mountRef} className="fixed inset-0 h-full w-full overflow-hidden" />
 
-      {/* Live FPS & Performance Stats Readout (toggleable in Settings) */}
-      {hud.graphics.showFps && (
-        <div className="safe-x pointer-events-none fixed left-0 top-[72px] z-25 ml-3 flex items-center gap-2 rounded-lg bg-slate-950/76 px-2.5 py-1 font-display tabular-nums text-[11px] font-bold tracking-wide text-white ring-1 ring-white/12 sm:ml-4">
-          <span
-            className={
-              hud.fps >= hud.graphics.fpsTarget * 0.85
-                ? 'text-emerald-300'
-                : hud.fps >= 45
-                  ? 'text-amber-300'
-                  : 'text-rose-300'
-            }
-          >
-            {hud.fps} FPS
-          </span>
-          <span className="text-white/30" aria-hidden="true">·</span>
-          <span className="text-slate-200">{hud.frameMs.toFixed(1)}ms</span>
-          <span className="text-white/30" aria-hidden="true">·</span>
-          <span className="text-sky-300">{hud.graphics.quality.toUpperCase()}</span>
-          {hud.graphics.autoScale && hud.renderScalePct < 100 && (
-            <>
-              <span className="text-white/30" aria-hidden="true">·</span>
-              <span className="text-amber-300">{hud.renderScalePct}%</span>
-            </>
-          )}
-          {hud.renderWidth > 0 && hud.renderHeight > 0 && (
-            <>
-              <span className="hidden text-white/30 sm:inline" aria-hidden="true">·</span>
-              <span className="hidden text-slate-400 sm:inline">
-                {hud.renderWidth}×{hud.renderHeight}
-              </span>
-            </>
-          )}
-        </div>
-      )}
+      {/* Customizable Zero-Re-Render Performance Telemetry Overlay */}
+      <PerformanceOverlay
+        ref={perfOverlayRef}
+        settings={hud.overlay}
+        fallbackFps={hud.fps}
+        fallbackFrameMs={hud.frameMs}
+        fpsTarget={hud.graphics.fpsTarget}
+        quality={hud.graphics.quality}
+        renderWidth={hud.renderWidth}
+        renderHeight={hud.renderHeight}
+        renderScalePct={hud.renderScalePct}
+        onOverlayChange={handleOverlayChange}
+        onApplyAction={handleApplyPerfAction}
+        onOpenPerfSettings={() => openSettingsModal('performance')}
+      />
 
       {/* GPU-composited edge glow burst for Boost / Ability / Tricks / Glitches */}
       <div
@@ -394,7 +684,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => openSettingsModal('graphics')}
               aria-label="Graphics, assists and titles settings"
               className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-950/75 text-sky-300 ring-1 ring-sky-400/35 transition hover:bg-slate-900 active:scale-95 sm:h-11 sm:w-11 sm:rounded-2xl"
             >
@@ -515,6 +805,24 @@ export default function App() {
               <PWAInstallButton />
               <button
                 type="button"
+                onClick={() => openSettingsModal('save')}
+                aria-label="Cloud Save and Backup"
+                title={cloudUser ? `Synced: ${cloudUser.email ?? 'Cloud'}` : 'Cloud Save & Backup'}
+                className={`flex h-10 items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-extrabold tracking-wide ring-1 transition hover:bg-slate-800 active:scale-95 sm:h-11 sm:px-3 sm:text-xs ${
+                  pendingConflict
+                    ? 'bg-amber-500/20 text-amber-300 ring-amber-400/50'
+                    : cloudUser
+                      ? 'bg-emerald-500/18 text-emerald-300 ring-emerald-400/40'
+                      : 'bg-slate-900/80 text-slate-200 ring-white/20'
+                }`}
+              >
+                {cloudUser ? <Cloud className="h-4 w-4" /> : <CloudOff className="h-4 w-4 text-slate-400" />}
+                <span className="hidden font-display sm:inline">
+                  {pendingConflict ? 'MERGE' : cloudUser ? 'SAVED' : 'SAVE'}
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={handleCycleTimeOfDay}
                 aria-label="Cycle time of day"
                 title={`Time: ${hud.environment.timeOfDay}`}
@@ -552,7 +860,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setSettingsOpen(true)}
+                onClick={() => openSettingsModal('graphics')}
                 aria-label="Settings, assists and titles"
                 className="flex h-10 items-center gap-1.5 rounded-xl bg-slate-900/80 px-2.5 text-[11px] font-extrabold tracking-wide text-sky-300 ring-1 ring-sky-400/35 transition hover:bg-slate-800 active:scale-95 sm:h-11 sm:px-3 sm:text-xs"
               >
@@ -649,8 +957,11 @@ export default function App() {
             <div className="flex w-full items-center gap-2">
               <button
                 type="button"
-                onClick={handleStart}
-                className="flex min-h-[58px] flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-500 px-5 py-3.5 font-display text-xl font-extrabold tracking-wider text-white shadow-xl ring-2 ring-white/30 transition hover:bg-rose-400 active:scale-[0.97]"
+                onClick={() => {
+                  haptics.trigger('tap');
+                  handleStart();
+                }}
+                className="flex min-h-[58px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 px-5 py-3.5 font-display text-xl font-extrabold tracking-wider text-white shadow-[0_6px_0_rgba(159,18,57,0.9),0_12px_28px_rgba(244,63,94,0.35)] ring-1 ring-white/35 transition hover:brightness-110 active:scale-[0.97]"
               >
                 <Play className="h-6 w-6 fill-current" />
                 PLAY
@@ -871,10 +1182,17 @@ export default function App() {
 
       {settingsOpen && (
         <GraphicsSettingsModal
+          initialTab={settingsInitialTab}
           settings={hud.graphics}
           driving={hud.driving}
           environment={hud.environment}
           controlLayout={hud.controlLayout}
+          hapticsSettings={hud.haptics}
+          audio={hud.audio}
+          camera={hud.camera}
+          gameplay={hud.gameplay}
+          overlay={hud.overlay}
+          perfSnapshot={perfSnapForSettings}
           equippedTitleId={hud.equippedTitleId}
           unlockedTitleIds={hud.unlockedTitleIds}
           playerLevel={hud.level}
@@ -892,8 +1210,33 @@ export default function App() {
             setSettingsOpen(false);
             setControlEditorOpen(true);
           }}
+          onHapticsChange={handleHapticsChange}
+          onAudioChange={handleAudioChange}
+          onCameraChange={handleCameraChange}
+          onGameplayChange={handleGameplayChange}
+          onOverlayChange={handleOverlayChange}
+          onResetOverlayPosition={handleResetOverlayPosition}
+          onApplyPerfAction={handleApplyPerfAction}
           onRedeemCode={handleRedeemCode}
           onEquipTitle={handleEquipTitle}
+          cloudPanel={
+            <CloudSavePanel
+              key={saveRevision}
+              saveSnapshot={engineRef.current?.getSaveSnapshot() ?? loadSaveData()}
+              userEmail={cloudUser?.email ?? null}
+              userDisplayName={cloudUser?.displayName ?? null}
+              authReady={authReady}
+              cloudStatus={cloudStatus}
+              lastSyncedAt={lastSyncedAt}
+              cloudError={cloudError}
+              pendingConflict={pendingConflict}
+              onSignIn={handleCloudSignIn}
+              onSignOut={handleCloudSignOut}
+              onSyncNow={handleCloudSyncNow}
+              onResolveConflict={handleResolveCloudConflict}
+              onImportSave={handleImportSave}
+            />
+          }
           onClose={() => setSettingsOpen(false)}
         />
       )}

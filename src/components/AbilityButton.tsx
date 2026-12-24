@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react';
 import { Zap } from 'lucide-react';
+import { haptics } from '../game/haptics';
 import { SHOP_ART } from './CosmeticArt';
 import { CarAbilitySpec, TelemetryFrame } from '../game/types';
 
@@ -22,6 +23,7 @@ export const AbilityButton = forwardRef<AbilityButtonHandle, AbilityButtonProps>
     const labelRef = useRef<HTMLSpanElement | null>(null);
     const subRef = useRef<HTMLSpanElement | null>(null);
     const btnRef = useRef<HTMLButtonElement | null>(null);
+    const readyHaloRef = useRef<HTMLDivElement | null>(null);
     const cacheRef = useRef({ pct: -1, op: '', label: '', sub: '', ready: false, active: false });
 
     const customArt =
@@ -35,7 +37,7 @@ export const AbilityButton = forwardRef<AbilityButtonHandle, AbilityButtonProps>
       updateTelemetry: (t: TelemetryFrame) => {
         const c = cacheRef.current;
         const pct = Math.round(Math.max(0, Math.min(1, t.abilityReadyPct)) * 100);
-        const op = t.abilityActive ? '0.92' : pct >= 100 ? '0.48' : '0.2';
+        const op = t.abilityActive ? '0.92' : pct >= 100 ? '0.52' : '0.22';
 
         if (ringRef.current && pct !== c.pct) {
           c.pct = pct;
@@ -67,12 +69,15 @@ export const AbilityButton = forwardRef<AbilityButtonHandle, AbilityButtonProps>
         if (btnRef.current && (ready !== c.ready || t.abilityActive !== c.active)) {
           c.ready = ready;
           c.active = t.abilityActive;
-          btnRef.current.style.opacity = ready ? '1' : '0.78';
+          btnRef.current.style.opacity = ready ? '1' : '0.82';
           btnRef.current.style.boxShadow = t.abilityActive
-            ? `0 0 28px ${ability.colorHex}, inset 0 0 18px ${ability.colorHex}55`
+            ? `0 0 30px ${ability.colorHex}, inset 0 0 18px ${ability.colorHex}55`
             : ready
-              ? `0 0 20px ${ability.colorHex}77`
+              ? `0 0 22px ${ability.colorHex}80`
               : '0 8px 20px rgba(2,6,23,0.75)';
+          if (readyHaloRef.current) {
+            readyHaloRef.current.style.opacity = ready ? '1' : '0';
+          }
         }
       },
     }));
@@ -85,21 +90,29 @@ export const AbilityButton = forwardRef<AbilityButtonHandle, AbilityButtonProps>
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          haptics.trigger('tap');
           onActivate();
         }}
-        className="pointer-events-auto relative flex h-[74px] w-[74px] shrink-0 flex-col items-center justify-center overflow-hidden rounded-full bg-slate-950/90 text-white shadow-xl transition-transform active:scale-95 sm:h-[90px] sm:w-[90px]"
+        className="pointer-events-auto relative flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center overflow-hidden rounded-full bg-slate-950/92 text-white shadow-xl transition-transform active:scale-95 sm:h-[92px] sm:w-[92px]"
         style={{
-          boxShadow: `0 0 20px ${ability.colorHex}66`,
+          boxShadow: `0 0 22px ${ability.colorHex}66`,
         }}
       >
         {customArt && (
-          <img
-            src={customArt}
-            alt=""
-            aria-hidden="true"
-            referrerPolicy="no-referrer"
-            className="pointer-events-none absolute inset-1.5 rounded-full object-cover opacity-82"
-          />
+          <>
+            <img
+              src={customArt}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              className="pointer-events-none absolute inset-1.5 rounded-full object-cover opacity-85"
+            />
+            {/* Centered contrast vignette so ability text reads crisply */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-1.5 rounded-full bg-[radial-gradient(circle,rgba(2,6,23,0.72)_15%,rgba(2,6,23,0.38)_75%,rgba(2,6,23,0.78)_100%)]"
+            />
+          </>
         )}
 
         {/* Inner plasma fill */}
@@ -107,10 +120,18 @@ export const AbilityButton = forwardRef<AbilityButtonHandle, AbilityButtonProps>
           ref={fillRef}
           className="pointer-events-none absolute inset-1.5 rounded-full"
           style={{
-            background: `radial-gradient(circle at 50% 42%, ${ability.colorHex}, rgba(2,6,23,0.92) 78%)`,
-            opacity: 0.42,
+            background: `radial-gradient(circle at 50% 44%, ${ability.colorHex}, rgba(2,6,23,0.92) 78%)`,
+            opacity: 0.45,
             mixBlendMode: customArt ? 'screen' : 'normal',
           }}
+        />
+
+        {/* Ready aura border */}
+        <div
+          ref={readyHaloRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-1 rounded-full ring-1 transition-opacity duration-200"
+          style={{ borderColor: ability.colorHex }}
         />
 
         {/* Circular SVG plasma charge ring */}
@@ -137,30 +158,32 @@ export const AbilityButton = forwardRef<AbilityButtonHandle, AbilityButtonProps>
           />
         </svg>
 
-        {!customArt && (
-          <Zap
-            className="relative z-10 h-4 w-4 sm:h-5 sm:w-5"
-            style={{ color: '#fff', filter: `drop-shadow(0 0 6px ${ability.colorHex})` }}
-          />
-        )}
-        <span
-          ref={labelRef}
-          className={`relative z-10 font-display tabular-nums text-[10px] font-extrabold leading-none tracking-wide text-white sm:text-xs ${
-            customArt ? 'mt-auto pt-4' : 'mt-0.5'
-          }`}
-          style={{ textShadow: '0 2px 8px rgba(2,6,23,0.95)' }}
-        >
-          {ability.shortLabel}
-        </span>
-        <span
-          ref={subRef}
-          className={`relative z-10 font-display text-[7px] font-extrabold tracking-[0.16em] sm:text-[8px] ${
-            customArt ? 'mb-2.5' : 'mt-0.5'
-          }`}
-          style={{ color: ability.colorHex, textShadow: '0 1px 6px rgba(2,6,23,0.95)' }}
-        >
-          READY
-        </span>
+        {/* Centered Ability Content */}
+        <div className="relative z-10 flex flex-col items-center justify-center px-1 text-center">
+          {!customArt && (
+            <Zap
+              className="mb-0.5 h-4 w-4 sm:h-5 sm:w-5"
+              style={{ color: '#fff', filter: `drop-shadow(0 0 6px ${ability.colorHex})` }}
+            />
+          )}
+          <span
+            ref={labelRef}
+            className="font-display tabular-nums text-[10px] font-extrabold leading-none tracking-wide text-white sm:text-xs"
+            style={{ textShadow: '0 2px 8px rgba(2,6,23,0.98)' }}
+          >
+            {ability.shortLabel}
+          </span>
+          <span
+            ref={subRef}
+            className="mt-0.5 font-display text-[7px] font-extrabold leading-none tracking-[0.16em] sm:text-[8px]"
+            style={{ color: ability.colorHex, textShadow: '0 1px 6px rgba(2,6,23,0.98)' }}
+          >
+            READY
+          </span>
+          <span className="mt-0.5 hidden rounded bg-white/14 px-1 py-px font-display text-[7px] font-bold leading-none text-white/80 sm:inline-block">
+            E
+          </span>
+        </div>
       </button>
     );
   },

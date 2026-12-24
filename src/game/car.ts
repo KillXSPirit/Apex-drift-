@@ -88,13 +88,15 @@ export function createLowPolyCar(
         color: colorHex,
         roughness: paintRoughness,
         metalness: paintMetalness,
+        envMapIntensity: 1.0,
       })
     : new THREE.MeshPhysicalMaterial({
         color: colorHex,
         roughness: paintRoughness,
         metalness: paintMetalness,
-        clearcoat: isTruck || isMagma ? 0.45 : 1.0,
-        clearcoatRoughness: isCelestial || isAurora ? 0.06 : 0.1,
+        clearcoat: isTruck || isMagma ? 0.5 : 1.0,
+        clearcoatRoughness: isCelestial || isAurora ? 0.05 : 0.09,
+        envMapIntensity: 1.28,
       });
   const stripeMat = new THREE.MeshStandardMaterial({
     color: stripeHex,
@@ -140,6 +142,7 @@ export function createLowPolyCar(
     color: isStarlight || isCelestial || isRonin ? 0xfde047 : isAurora ? 0xe0f2fe : 0xe2e8f0,
     roughness: 0.14,
     metalness: 0.95,
+    envMapIntensity: 1.35,
   });
   const glassColor = isCelestial
     ? 0x172554
@@ -163,8 +166,9 @@ export function createLowPolyCar(
     : new THREE.MeshPhysicalMaterial({
         color: glassColor,
         roughness: 0.08,
-        metalness: 0.72,
+        metalness: 0.74,
         clearcoat: 1.0,
+        envMapIntensity: 1.45,
       });
   const tireMat = new THREE.MeshStandardMaterial({
     color: 0x111827,

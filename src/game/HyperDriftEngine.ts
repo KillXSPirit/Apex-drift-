@@ -18,35 +18,49 @@ import {
   WinEffectSpec,
 } from './cosmetics';
 import { EffectsPool } from './effects';
+import { haptics } from './haptics';
+import { PerformanceMonitor } from './performanceMonitor';
 import { SoundEngine } from './sound';
-import { loadSaveData, persistSaveData } from './storage';
+import { loadSaveData, mergeSaveData, persistSaveData, sanitizeSaveData } from './storage';
 import { createProceduralTextures, ProceduralTextures } from './textures';
 import { createSkyTrack, SkyTrack, TrackSample } from './track';
 import {
+  AudioSettings,
   BOOST_DURATION,
+  CameraSettings,
   CarCustomization,
   CarId,
   CarSpec,
   CarUpgrades,
+  computeEffectiveCarStats,
   ControlLayoutSettings,
+  DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_CAMERA_SETTINGS,
   DEFAULT_CAR_CUSTOMIZATION,
   DEFAULT_CONTROL_LAYOUT,
   DEFAULT_ENVIRONMENT_SETTINGS,
+  DEFAULT_GAMEPLAY_SETTINGS,
+  DEFAULT_HAPTICS_SETTINGS,
+  DEFAULT_OVERLAY_SETTINGS,
   DRIFT_CHARGE_TIME,
   DrivingSettings,
   EngineCallbacks,
   EnvironmentSettings,
   findTitleByCode,
+  GameplaySettings,
   GamePhase,
   GarageCameraPreset,
   getCarSpec,
   getLevelTheme,
   getQualityPreset,
   GraphicsSettings,
+  HapticsSettings,
   HudSnapshot,
   HYPER_SNAP_DURATION,
   HYPER_SNAP_WINDOW,
   LevelThemeSpec,
+  OverlaySettings,
+  PerfAssistantActionId,
   PLAYER_TITLES,
   PlayerTitleId,
   PlayerTitleSpec,
@@ -61,6 +75,8 @@ import {
   UPGRADE_META,
   WorldId,
 } from './types';
+
+type AiPersonality = 'aggressive' | 'technical' | 'drift-master';
 
 interface CarState {
   id: number;
@@ -109,6 +125,8 @@ interface CarState {
   aiBaseSpeed: number;
   aiLaneTimer: number;
   aiGlitchCooldown: number;
+  aiPersonality: AiPersonality;
+  aiGhostTimer: number;
   colorHex: number;
 }
 
@@ -147,6 +165,7 @@ export class HyperDriftEngine {
   private track: SkyTrack;
   private effects: EffectsPool;
   private sound = new SoundEngine();
+  private perfMonitor = new PerformanceMonitor();
 
   // Persistent economy & garage state
   private save: SaveData;
@@ -300,6 +319,10 @@ export class HyperDriftEngine {
   private readonly _rearR = new THREE.Vector3();
   private readonly _desiredCamPos = new THREE.Vector3();
   private readonly _desiredCamLook = new THREE.Vector3();
+  private readonly _camRollQuat = new THREE.Quaternion();
+  private readonly _camZAxis = new THREE.Vector3(0, 0, 1);
+  private camAirBlend = 0;
+  private camBankRoll = 0;
   private readonly _carWorldPos: THREE.Vector3[] = [];
   private readonly garageOrigin = new THREE.Vector3(0, 130, 0);
 
@@ -307,6 +330,8 @@ export class HyperDriftEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.save = loadSaveData();
+    haptics.setSettings(this.getHaptics());
+    this.sound.setAudioSettings(this.getAudio());
     this.unlockEligibleLevelTitles(false);
     this.garageCarId = this.save.equippedCarId;
 
@@ -460,6 +485,26 @@ export class HyperDriftEngine {
     return this.save.environment ?? DEFAULT_ENVIRONMENT_SETTINGS;
   }
 
+  private getHaptics(): HapticsSettings {
+    return this.save.haptics ?? DEFAULT_HAPTICS_SETTINGS;
+  }
+
+  private getAudio(): AudioSettings {
+    return this.save.audio ?? DEFAULT_AUDIO_SETTINGS;
+  }
+
+  private getCameraSettings(): CameraSettings {
+    return this.save.camera ?? DEFAULT_CAMERA_SETTINGS;
+  }
+
+  private getGameplay(): GameplaySettings {
+    return this.save.gameplay ?? DEFAULT_GAMEPLAY_SETTINGS;
+  }
+
+  private getOverlay(): OverlaySettings {
+    return this.save.overlay ?? DEFAULT_OVERLAY_SETTINGS;
+  }
+
   private getCarCustomization(carId: CarId): CarCustomization {
     const existing = this.save.carCustomizations?.[carId];
     if (existing) return existing;
@@ -576,13 +621,16 @@ export class HyperDriftEngine {
       aiBaseSpeed: 56,
       aiLaneTimer: 0,
       aiGlitchCooldown: 99,
+      aiPersonality: 'technical',
+      aiGhostTimer: 0,
       colorHex: equippedSpec.bodyColor,
     };
     this.cars.push(this.player);
     this._carWorldPos.push(new THREE.Vector3());
 
-    // 5 AI Rivals using a mix of silhouettes for lively variety
-    const rivalIds: CarId[] = ['street-tuner', 'muscle-charger', 'cyber-electric', 'street-tuner', 'delivery-pickup'];
+    // 5 AI Rivals with distinct driving personalities & varied tier silhouettes
+    const rivalIds: CarId[] = ['starlight-gt', 'muscle-charger', 'cyber-electric', 'phantom-drift', 'aurora-valkyrie'];
+    const rivalPersonalities: AiPersonality[] = ['aggressive', 'technical', 'drift-master', 'aggressive', 'drift-master'];
     RIVAL_COLORS.forEach((rc, idx) => {
       const rv = createLowPolyCar(rc.hex, rc.stripe, this.textures.contactShadow, rivalIds[idx], true);
       this.scene.add(rv.root);
@@ -631,9 +679,11 @@ export class HyperDriftEngine {
         skidTimer: 0,
         smokeTimer: 0,
         aiPreferredLat: (idx - 2) * 2.4,
-        aiBaseSpeed: 47.5 + idx * 1.4,
+        aiBaseSpeed: 50 + idx * 1.4,
         aiLaneTimer: 1.5 + idx * 0.7,
-        aiGlitchCooldown: 2.2 + idx * 0.9,
+        aiGlitchCooldown: 2.8 + idx * 0.9,
+        aiPersonality: rivalPersonalities[idx],
+        aiGhostTimer: 0,
         colorHex: rc.hex,
       });
       this._carWorldPos.push(new THREE.Vector3());
@@ -705,11 +755,13 @@ export class HyperDriftEngine {
       car.smokeTimer = 0;
       car.visual.root.visible = true;
       car.visual.shadowMesh.visible = true;
+      car.visual.setGhostMode(false);
       car.visual.flames.group.visible = false;
       car.visual.bodyGroup.scale.set(1, 1, 1);
       car.visual.bodyGroup.rotation.set(0, 0, 0);
       car.aiPreferredLat = latOffset;
-      car.aiGlitchCooldown = car.isPlayer ? 99 : 2.4 + Math.random() * 3.6;
+      car.aiGhostTimer = 0;
+      car.aiGlitchCooldown = car.isPlayer ? 99 : 2.8 + Math.random() * 3.2;
     });
     this.voidRewindDir = 0;
     this.voidRewindTimer = 0;
@@ -1426,9 +1478,118 @@ export class HyperDriftEngine {
     this.emitHud();
   }
 
+  public setHapticsSettings(patch: Partial<HapticsSettings>): void {
+    this.sound.unlock();
+    const next: HapticsSettings = { ...this.getHaptics(), ...patch };
+    this.save.haptics = next;
+    haptics.setSettings(next);
+    haptics.trigger('tap');
+    persistSaveData(this.save);
+    this.emitHud();
+  }
+
+  public setAudioSettings(patch: Partial<AudioSettings>): void {
+    this.sound.unlock();
+    const next: AudioSettings = { ...this.getAudio(), ...patch };
+    this.save.audio = next;
+    this.sound.setAudioSettings(next);
+    persistSaveData(this.save);
+    this.emitHud();
+  }
+
+  public setCameraSettings(patch: Partial<CameraSettings>): void {
+    this.sound.unlock();
+    this.sound.playClick(1.05);
+    this.save.camera = { ...this.getCameraSettings(), ...patch };
+    persistSaveData(this.save);
+    this.emitHud();
+  }
+
+  public setGameplaySettings(patch: Partial<GameplaySettings>): void {
+    this.sound.unlock();
+    this.sound.playClick(1.05);
+    this.save.gameplay = { ...this.getGameplay(), ...patch };
+    persistSaveData(this.save);
+    this.emitHud();
+  }
+
+  public setOverlaySettings(patch: Partial<OverlaySettings>): void {
+    const next: OverlaySettings = { ...this.getOverlay(), ...patch };
+    this.save.overlay = next;
+    // Keep legacy showFps synced with overlay.enabled so toggle stays consistent everywhere
+    if (patch.enabled !== undefined && this.save.graphics.showFps !== patch.enabled) {
+      this.save.graphics = { ...this.save.graphics, showFps: patch.enabled };
+    }
+    this.markSaveDirty();
+    this.emitHud();
+  }
+
+  public resetOverlayPosition(): void {
+    this.sound.unlock();
+    this.sound.playClick(1.0);
+    this.save.overlay = { ...this.getOverlay(), offsetX: 0, offsetY: 0 };
+    persistSaveData(this.save);
+    this.emitHud();
+  }
+
+  public applyPerfAssistantAction(actionId: PerfAssistantActionId): void {
+    this.sound.unlock();
+    this.sound.playClick(1.1);
+    if (actionId === 'normal-particles') {
+      this.setGraphicsSettings({ particles: 'normal' });
+    } else if (actionId === 'disable-shadows') {
+      this.setGraphicsSettings({ shadows: false });
+    } else if (actionId === 'lower-scale') {
+      this.setGraphicsSettings({ quality: 'hd', autoScale: true });
+    } else if (actionId === 'cap-60') {
+      this.setGraphicsSettings({ fpsTarget: 60 });
+    }
+  }
+
+  public getSaveSnapshot(): SaveData {
+    return sanitizeSaveData(this.save);
+  }
+
+  public importSaveData(nextSave: SaveData, mode: 'merge' | 'replace' = 'merge'): SaveData {
+    const prevWorld = this.save.selectedWorldId;
+    const prevLevel = this.save.level;
+    const prevSeed = this.save.mapSeed;
+
+    const merged =
+      mode === 'merge'
+        ? mergeSaveData(this.save, nextSave, 'richer')
+        : sanitizeSaveData(nextSave);
+
+    this.save = merged;
+    this.garageCarId = merged.equippedCarId;
+    this.saveDirty = false;
+    this.saveFlushAccum = 0;
+
+    this.applyGraphicsSettings(merged.graphics, true);
+    this.sound.setAudioSettings(this.getAudio());
+    haptics.setSettings(this.getHaptics());
+
+    if (
+      this.phase === 'title' &&
+      (prevWorld !== merged.selectedWorldId || prevLevel !== merged.level || prevSeed !== merged.mapSeed)
+    ) {
+      this.rebuildTrackForCurrentLevel();
+    } else {
+      this.applyEnvironmentState();
+    }
+
+    this.rebuildPlayerVisual(merged.equippedCarId);
+    this.refreshGaragePreviewCar();
+    this.syncEquippedCosmeticsToVisuals();
+    persistSaveData(this.save);
+    this.emitHud();
+    return this.getSaveSnapshot();
+  }
+
   public triggerAbility(): void {
     if (this.phase !== 'racing' || this.player.falling || this.abilityCooldownTimer > 0) return;
     this.sound.unlock();
+    haptics.trigger('ability');
     const ab = resolveEffectiveAbility(this.save.equippedCarId, this.save.equippedSpecialAbility);
     this.abilityCooldownTimer = ab.cooldownSec;
     this.abilityActiveTimer = ab.durationSec;
@@ -1875,7 +2036,9 @@ export class HyperDriftEngine {
     const frameDeltaMs = now - this.lastTimestamp;
     const rawDt = Math.min(Math.max(frameDeltaMs * 0.001, 0.001), 0.033);
     this.lastTimestamp = now;
-    // Measure real rolling FPS & frame time every ~0.45s
+
+    // Feed zero-allocation PerformanceMonitor (updates ~5Hz with real FPS, avg, 1% low, stability, battery & heap)
+    const monitorTick = this.perfMonitor.recordFrame(rawDt, frameDeltaMs);
     if (frameDeltaMs > 0 && frameDeltaMs < 1000) {
       this.fpsSampleFrames += 1;
       this.fpsSampleAccumMs += frameDeltaMs;
@@ -1887,6 +2050,50 @@ export class HyperDriftEngine {
       }
     }
     this.updateAutoScaler(frameDeltaMs);
+    if (monitorTick) {
+      const ov = this.getOverlay();
+      if (!isSoftwareGl && ov.autoOptimize && this.save.graphics.autoScale && this.phase === 'racing') {
+        const rec = this.perfMonitor.evaluateAutoOptimize(
+          0.2,
+          true,
+          this.save.graphics,
+          this.dynamicScale,
+          0.68,
+          1.0,
+        );
+        if (rec) {
+          if (rec.scaleDelta) {
+            this.dynamicScale = THREE.MathUtils.clamp(
+              Math.round((this.dynamicScale + rec.scaleDelta) * 100) / 100,
+              0.68,
+              1.0,
+            );
+            this.applyPixelRatioOnly();
+          } else if (rec.particlesNormal && this.save.graphics.particles === 'max') {
+            this.save.graphics = { ...this.save.graphics, particles: 'normal' };
+            this.markSaveDirty();
+          } else if (rec.disableShadows && this.save.graphics.shadows) {
+            this.save.graphics = { ...this.save.graphics, shadows: false };
+            this.applyGraphicsSettings(this.save.graphics, false);
+            this.markSaveDirty();
+          }
+        }
+      }
+      if (this.callbacks.onPerfSnapshot) {
+        const counts = this.effects.getActiveCounts();
+        this.callbacks.onPerfSnapshot(
+          this.perfMonitor.getSnapshot({
+            renderWidth: this.renderWidth,
+            renderHeight: this.renderHeight,
+            renderScalePct: Math.round(this.dynamicScale * 100),
+            activeParticles: counts.particles,
+            activeRings: counts.rings,
+            graphics: this.save.graphics,
+          }),
+        );
+      }
+    }
+
     // EMA-smoothed frame delta eliminates micro-stutter on variable refresh displays
     this.smoothedDt = this.smoothedDt * 0.7 + rawDt * 0.3;
     const dt = this.smoothedDt;
@@ -1903,7 +2110,7 @@ export class HyperDriftEngine {
     if (this.phase === 'garage') {
       this.updateGarage(dt);
       this.updateClouds(dt);
-      this.sound.updateContinuous(false, 0, 0, false, false, false);
+      this.sound.updateContinuous(false, 0, 0, false, false, false, false, false);
       this.renderer.render(this.scene, this.camera);
       this.scheduleNextFrame();
       return;
@@ -2221,94 +2428,106 @@ export class HyperDriftEngine {
       if (car.isPlayer && this.phase === 'racing') {
         targetSteer = this.getCurrentSteerTarget();
       } else {
-        // SMARTER AI BOTS: lookahead apexing, ramp seeking, overtaking & cliff avoidance
-        const lookSm = this.track.sampleAtS(car.totalS + 26, this._lookSample);
+        // SMARTER AI BOTS WITH PERSONALITIES: aggressive blockers, technical apexers, drift-masters (ZERO teleportation!)
+        const lookDist = car.aiPersonality === 'technical' ? 30 : car.aiPersonality === 'drift-master' ? 24 : 22;
+        const lookSm = this.track.sampleAtS(car.totalS + lookDist, this._lookSample);
+        if (car.aiGhostTimer > 0) {
+          car.aiGhostTimer = Math.max(0, car.aiGhostTimer - dt);
+          if (car.aiGhostTimer === 0) car.visual.setGhostMode(false);
+        }
         car.aiLaneTimer -= dt;
         if (car.aiLaneTimer <= 0) {
-          car.aiLaneTimer = 0.75 + Math.random() * 1.1;
-          const apexOffset = THREE.MathUtils.clamp((sm.curvature * 0.55 + lookSm.curvature * 0.85) * 9.2, -6.2, 6.2);
-          let desiredLat = apexOffset + (Math.random() - 0.5) * 2.2;
+          car.aiLaneTimer = car.aiPersonality === 'technical' ? 0.55 + Math.random() * 0.55 : 0.72 + Math.random() * 0.95;
+          const apexMult = car.aiPersonality === 'technical' ? 1.05 : car.aiPersonality === 'drift-master' ? 0.92 : 0.7;
+          const apexOffset = THREE.MathUtils.clamp((sm.curvature * 0.55 + lookSm.curvature * 0.85) * 9.2 * apexMult, -6.4, 6.4);
+          let desiredLat = apexOffset + (Math.random() - 0.5) * (car.aiPersonality === 'technical' ? 1.1 : 2.1);
 
-          // Seek approaching jump ramps
+          // Seek approaching jump ramps & speed gates
           for (const ramp of this.track.ramps) {
             let dsR = ramp.sStart - this.track.wrapS(car.totalS);
             if (dsR < 0) dsR += this.track.totalLength;
-            if (dsR > 0 && dsR < 34) {
+            if (dsR > 0 && dsR < 38) {
               desiredLat = ramp.lateralCenter;
               break;
             }
           }
 
-          // Overtake slower cars directly ahead
+          // Personality-driven racing behavior around rivals & player
+          const halfLen = this.track.totalLength * 0.5;
           for (const other of this.cars) {
             if (other.id === car.id || other.falling || other.takenDown) continue;
-            const dsAhead = other.totalS - car.totalS;
-            if (dsAhead > 2 && dsAhead < 14 && Math.abs(other.lateral - car.lateral) < 3.0) {
-              desiredLat = other.lateral >= 0 ? other.lateral - 4.4 : other.lateral + 4.4;
+            let dsAhead = other.totalS - car.totalS;
+            if (dsAhead > halfLen) dsAhead -= this.track.totalLength;
+            if (dsAhead < -halfLen) dsAhead += this.track.totalLength;
+
+            if (dsAhead > 1.8 && dsAhead < 16 && Math.abs(other.lateral - car.lateral) < 3.4) {
+              if (car.aiPersonality === 'aggressive' && other.isPlayer && dsAhead < 8) {
+                // Aggressive bots edge slightly toward player lane to battle
+                desiredLat = other.lateral;
+              } else {
+                // Clean overtake around slower car
+                desiredLat = other.lateral >= 0 ? other.lateral - 4.6 : other.lateral + 4.6;
+              }
               break;
             }
           }
 
           car.aiPreferredLat = THREE.MathUtils.clamp(
             desiredLat,
-            -(sm.halfWidth - 3.2),
-            sm.halfWidth - 3.2,
+            -(sm.halfWidth - 3.0),
+            sm.halfWidth - 3.0,
           );
         }
+
         const latErr = car.aiPreferredLat - car.lateral;
-        targetSteer = THREE.MathUtils.clamp(latErr * 0.34 + lookSm.curvature * 0.92, -1, 1);
-        // Stay away from open cliffs
-        if (car.lateral > sm.halfWidth - 2.6 && !sm.guardrailRight) targetSteer = Math.min(targetSteer, -0.55);
-        if (car.lateral < -(sm.halfWidth - 2.6) && !sm.guardrailLeft) targetSteer = Math.max(targetSteer, 0.55);
+        const steerCurve = car.aiPersonality === 'drift-master' && Math.abs(lookSm.curvature) > 0.2 ? 1.18 : 0.94;
+        targetSteer = THREE.MathUtils.clamp(latErr * 0.36 + lookSm.curvature * steerCurve, -1, 1);
+        // Stay safely inside open sky cliffs
+        if (car.lateral > sm.halfWidth - 2.6 && !sm.guardrailRight) targetSteer = Math.min(targetSteer, -0.62);
+        if (car.lateral < -(sm.halfWidth - 2.6) && !sm.guardrailLeft) targetSteer = Math.max(targetSteer, 0.62);
         // Release charged boost cleanly exiting corners onto straights
         if (car.driftCharged && Math.abs(lookSm.curvature) < 0.16) {
           targetSteer = 0;
         }
 
-        // --- AI BOTS PERFORM GLITCHES & STUNTS (Hyper-Snap, Phase Blink, Mega-Hop!) ---
+        // --- AI BOTS EXECUTE LEGITIMATE STUNTS & VELOCITY GLITCHES (zero teleportation!) ---
         if (this.phase === 'racing' && !car.airborne && !car.skyFloating) {
           car.aiGlitchCooldown -= dt;
           if (car.aiGlitchCooldown <= 0) {
-            car.aiGlitchCooldown = 4.6 + Math.random() * 4.4;
+            car.aiGlitchCooldown = 4.4 + Math.random() * 4.0;
             const roll = Math.random();
             const px = car.visual.root.position.x;
             const py = car.visual.root.position.y;
             const pz = car.visual.root.position.z;
-            if (roll < 0.36) {
-              // AI Hyper-Snap
+            if (roll < 0.42 || car.aiPersonality === 'drift-master') {
+              // Authentic AI Hyper-Snap surge
               car.hyperSnapTimer = 0.85;
-              car.boostTimer = Math.max(car.boostTimer, 0.9);
+              car.boostTimer = Math.max(car.boostTimer, 0.95);
               this.effects.spawnRing(px, py, pz, 0xc084fc, 5.8);
               this.effects.spawnBurst(px, py + 0.5, pz, 7, 0xc084fc);
-            } else if (roll < 0.7) {
-              // AI Phase Blink (+14m ghost warp)
-              this.effects.spawnRing(px, py, pz, 0x67e8f9, 5.4);
-              car.totalS += 14;
-              const arrSm = this.track.sampleAtS(car.totalS, this._lookSample);
-              this.effects.spawnRing(
-                arrSm.pos.x + arrSm.right.x * car.lateral,
-                arrSm.pos.y + arrSm.right.y * car.lateral,
-                arrSm.pos.z + arrSm.right.z * car.lateral,
-                0x22d3ee,
-                5.8,
-              );
-              car.boostTimer = Math.max(car.boostTimer, 0.65);
+            } else if (roll < 0.72) {
+              // Authentic Ghost Surge velocity burst (replaces instant totalS teleport!)
+              car.aiGhostTimer = 0.72;
+              car.visual.setGhostMode(true);
+              car.boostTimer = Math.max(car.boostTimer, 1.05);
+              car.velS = Math.max(car.velS, car.aiBaseSpeed * 1.48);
+              this.effects.spawnRing(px, py, pz, 0x22d3ee, 6.0);
             } else {
-              // AI Mega-Hop
+              // AI Mega-Hop off curb/straight
               car.airborne = true;
               car.airTime = 0;
               car.airSpinDeg = 0;
               car.airSpinAwarded = false;
-              car.velY = 15.2;
-              car.squashY = 0.7;
-              this.effects.spawnRing(px, py, pz, 0x4ade80, 5.4);
+              car.velY = 14.8;
+              car.squashY = 0.72;
+              this.effects.spawnRing(px, py, pz, 0x4ade80, 5.2);
             }
           }
         }
       }
 
       // Zero-delay crisp steering response (snappy thumb tracking, zero sluggishness)
-      car.steer = THREE.MathUtils.damp(car.steer, targetSteer, car.isPlayer ? 26 : 11, dt);
+      car.steer = THREE.MathUtils.damp(car.steer, targetSteer, car.isPlayer ? 26 : 12.5, dt);
 
       // --- SPEEDRUNNER EXPLOIT 1: "HYPER-SNAP" DRIFT-CANCEL SNAKING ---
       if (
@@ -2326,6 +2545,7 @@ export class HyperDriftEngine {
         car.boostTimer = Math.max(car.boostTimer, HYPER_SNAP_DURATION);
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.52);
         this.sound.playHyperSnap();
+        haptics.trigger('boost');
         this.callbacks.onBoostBurst('snap');
         this.callbacks.onPopup({
           id: this.popupSeq++,
@@ -2549,14 +2769,17 @@ export class HyperDriftEngine {
         }
         if (car.isPlayer && this.phase === 'racing') {
           if (prevCharge < 0.36 && car.driftCharge >= 0.36) {
+            haptics.trigger('driftTier');
             this.effects.spawnBurst(car.visual.root.position.x, car.visual.root.position.y + 0.35, car.visual.root.position.z, 6, 0x22d3ee);
           } else if (prevCharge < 0.7 && car.driftCharge >= 0.7) {
+            haptics.trigger('driftTier');
             this.effects.spawnBurst(car.visual.root.position.x, car.visual.root.position.y + 0.42, car.visual.root.position.z, 8, 0xfb923c);
           }
         }
         if (car.driftCharge >= 1 && !car.driftCharged) {
           car.driftCharged = true;
           if (car.isPlayer) {
+            haptics.trigger('driftTier');
             this.effects.spawnBurst(
               car.visual.root.position.x,
               car.visual.root.position.y + 0.5,
@@ -2736,25 +2959,34 @@ export class HyperDriftEngine {
         }
       }
 
-      // Dynamic Hyper Drift slip angle (snappier tail-out whip + handbrake rotation!)
+      // Dynamic Hyper Drift slip angle (snappier tail-out whip, handbrake rotation & wet-rain slip!)
+      const isRainWeather = this.getEnvironment().weather === 'rain';
       const driftInitWhip = car.isDrifting && !wasDrifting ? 1.18 : 1.0;
       const hbAngleBoost = isHandbraking ? 1.24 : 1.0;
+      const rainSlipBoost = isRainWeather && car.isDrifting ? 1.08 : 1.0;
       const targetDriftAngle = car.skyFloating
         ? car.steer * 0.24
         : car.airborne
           ? 0
           : car.isDrifting
-            ? THREE.MathUtils.clamp((car.steer * 0.68 * hbAngleBoost + sm.curvature * 0.22) * driftInitWhip, -0.88, 0.88)
-            : car.steer * 0.14;
+            ? THREE.MathUtils.clamp((car.steer * 0.68 * hbAngleBoost * rainSlipBoost + sm.curvature * 0.22) * driftInitWhip, -0.92, 0.92)
+            : car.steer * (isRainWeather ? 0.17 : 0.14);
       car.driftAngle = THREE.MathUtils.damp(car.driftAngle, targetDriftAngle, car.skyFloating ? 6.5 : car.isDrifting ? 9.6 : 9.8, dt);
 
-      // --- TOP SPEED PROGRESSION (faster garage cars + Upgrades + Owner/Secret abilities!) ---
+      // --- TOP SPEED PROGRESSION (player upgrades + difficulty-scaled competitive AI bots!) ---
+      const playerUpgrades = this.getCarCustomization(playerSpec.id).upgrades;
+      const playerStats = computeEffectiveCarStats(playerSpec, this.getCarCustomization(playerSpec.id));
       const upgradeSpeedMult = 1 + upgrades.engine * 0.045 + upgrades.aero * 0.012;
+      const playerSpeedMult = playerSpec.topSpeedMultiplier * (1 + playerUpgrades.engine * 0.045 + playerUpgrades.aero * 0.012);
+      const diffMode = this.getGameplay().difficulty;
+      const diffFactor = diffMode === 'legend' ? 1.11 : diffMode === 'casual' ? 0.87 : 1.0;
+      const botGarageScale = 0.84 + playerSpeedMult * 0.22 + (playerStats.maxMph - 176) * 0.0005;
+
       const baseMaxSpeed = car.isPlayer
         ? this.phase === 'title'
           ? 48
           : 58.5 * (spec ? spec.topSpeedMultiplier : 1) * upgradeSpeedMult
-        : car.aiBaseSpeed * (0.96 + playerSpec.topSpeedMultiplier * 0.08);
+        : car.aiBaseSpeed * botGarageScale * diffFactor;
 
       let targetSpeed = baseMaxSpeed;
       const hyperMult =
@@ -2767,9 +2999,9 @@ export class HyperDriftEngine {
       if (car.hyperSnapTimer > 0) targetSpeed = baseMaxSpeed * hyperMult * upgradeBoostMult;
       else if (car.boostTimer > 0) targetSpeed = baseMaxSpeed * (1.38 + (spec ? (spec.boostPower - 1) * 0.26 : 0)) * upgradeBoostMult;
       else if (car.isDrifting) {
-        // Sweet-spot Hyper Drift actually carries momentum forward through bends!
+        // Sweet-spot Hyper Drift carries momentum smoothly through bends; wet asphalt slips slightly more
         const carveFlow = THREE.MathUtils.clamp(Math.abs(car.driftAngle) / 0.65, 0, 1);
-        targetSpeed = baseMaxSpeed * (isHandbraking ? 0.91 : 0.97 + carveFlow * 0.06);
+        targetSpeed = baseMaxSpeed * (isHandbraking ? 0.91 : 0.97 + carveFlow * 0.06) * (isRainWeather ? 0.98 : 1.0);
       }
 
       if (
@@ -2784,8 +3016,9 @@ export class HyperDriftEngine {
 
       if (!car.isPlayer && this.phase === 'racing') {
         const diff = this.player.totalS - car.totalS;
-        if (diff > 55) targetSpeed += 10.5;
-        else if (diff < -65) targetSpeed -= 6.5;
+        const catchup = diffMode === 'legend' ? 10 : diffMode === 'casual' ? 5.5 : 8;
+        if (diff > 62) targetSpeed += catchup;
+        else if (diff < -68) targetSpeed -= 6.0;
         if (this.timeSlipTimer > 0 && Math.abs(diff) < (this.activeAbilityId === 'sovereign-overdrive' ? 62 : 42)) {
           targetSpeed *= this.activeAbilityId === 'sovereign-overdrive' ? 0.64 : 0.7;
         }
@@ -3187,6 +3420,7 @@ export class HyperDriftEngine {
             this.markSaveDirty();
             car.boostTimer = Math.max(car.boostTimer, 1.35);
             this.sound.playTrickSuccess();
+            haptics.trigger('trick');
             this.shakeIntensity = Math.max(this.shakeIntensity, 0.44);
             this.callbacks.onBoostBurst('trick');
             this.callbacks.onPopup({
@@ -3218,6 +3452,7 @@ export class HyperDriftEngine {
             this.markSaveDirty();
             car.boostTimer = Math.max(car.boostTimer, 0.95);
             this.sound.playTrickSuccess();
+            haptics.trigger('trick');
             this.shakeIntensity = Math.max(this.shakeIntensity, 0.34);
             this.callbacks.onBoostBurst('trick');
             this.callbacks.onPopup({
@@ -3242,6 +3477,7 @@ export class HyperDriftEngine {
             );
           } else if (car.isPlayer && this.phase === 'racing') {
             this.sound.playImpact(0.55);
+            haptics.trigger('land');
             this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
           }
           car.airSpinDeg = 0;
@@ -3249,16 +3485,25 @@ export class HyperDriftEngine {
         }
       } else if (!rampInfo.onRamp) {
         car.heightAboveRoad = THREE.MathUtils.damp(car.heightAboveRoad, 0, 16, dt);
-        car.bodyPitch = THREE.MathUtils.damp(car.bodyPitch, car.boostTimer > 0 ? -0.055 : 0, 9, dt);
+        // Weight transfer: boost lifts front nose slightly, handbrake dives suspension forward
+        const targetPitch = car.hyperSnapTimer > 0
+          ? -0.075
+          : car.boostTimer > 0
+            ? -0.055
+            : isHandbraking
+              ? 0.045
+              : 0;
+        car.bodyPitch = THREE.MathUtils.damp(car.bodyPitch, targetPitch, 9.5, dt);
       }
 
       car.squashY = THREE.MathUtils.damp(car.squashY, 1, 14, dt);
+      const rollStiffness = Math.max(0.76, 1 - upgrades.tires * 0.06);
       const targetRoll = car.skyFloating
         ? -car.steer * (0.28 + car.skyFloatLift * 0.12)
         : car.isDrifting
-          ? -car.steer * 0.13
-          : -car.steer * 0.05;
-      car.bodyRoll = THREE.MathUtils.damp(car.bodyRoll, targetRoll, car.skyFloating ? 7 : 9, dt);
+          ? -car.steer * 0.135 * rollStiffness
+          : -car.steer * 0.055 * rollStiffness;
+      car.bodyRoll = THREE.MathUtils.damp(car.bodyRoll, targetRoll, car.skyFloating ? 7 : 9.5, dt);
       car.wheelSpin += (car.velS / 0.44) * dt;
 
       // Forgiving guardrails vs open outer hairpin cliffs — players enter speed-based Sky-Float instead of instant wipeout!
@@ -3357,6 +3602,7 @@ export class HyperDriftEngine {
             );
           }
           this.sound.playVictory();
+          haptics.trigger('victory');
           this.emitHud();
         }
       }
@@ -3492,6 +3738,7 @@ export class HyperDriftEngine {
             a.velLat += signL * (guarded ? 1.8 : 4.5);
 
             this.sound.playImpact(aBoosting ? 1.25 : 0.85);
+            haptics.trigger('collision');
             this.shakeIntensity = Math.max(this.shakeIntensity, aBoosting ? 0.42 : 0.22);
             this.effects.spawnBurst(
               (a.visual.root.position.x + b.visual.root.position.x) * 0.5,
@@ -3776,6 +4023,7 @@ export class HyperDriftEngine {
         }
 
         const maxFx = this.save.graphics.particles === 'max';
+        const isRainFx = this.getEnvironment().weather === 'rain';
         if (car.smokeTimer >= (car.isPlayer ? (maxFx ? 0.024 : 0.044) : (maxFx ? 0.08 : 0.14))) {
           car.smokeTimer = 0;
           const tint =
@@ -3785,7 +4033,9 @@ export class HyperDriftEngine {
                 ? 'orange'
                 : car.driftCharge >= 0.36
                   ? 'blue'
-                  : 'white';
+                  : isRainFx
+                    ? 'spray'
+                    : 'white';
           const pSize = car.driftCharged ? 1.28 : car.driftCharge >= 0.7 ? 1.12 : 0.96;
           this.effects.spawnSmoke(this._rearL.x, this._rearL.y, this._rearL.z, pSize, tint);
           this.effects.spawnSmoke(this._rearR.x, this._rearR.y, this._rearR.z, pSize, tint);
@@ -3798,6 +4048,17 @@ export class HyperDriftEngine {
               car.driftCharged ? 'gold' : car.driftCharge >= 0.7 ? 'orange' : 'blue',
             );
           }
+        }
+      } else if (this.getEnvironment().weather === 'rain' && !car.airborne && car.velS > 28 && (car.isPlayer || Math.abs(car.totalS - this.player.totalS) < 85)) {
+        // Fine wet-tire road spray rooster-tails in rain weather
+        car.smokeTimer += dt;
+        const maxFx = this.save.graphics.particles === 'max';
+        if (car.smokeTimer >= (car.isPlayer ? (maxFx ? 0.042 : 0.075) : 0.12)) {
+          car.smokeTimer = 0;
+          this._tmpV1.set(-car.visual.rearWheelHalfTrack, 0.08, car.visual.rearWheelLocalOffset).applyQuaternion(car.visual.root.quaternion).add(pos);
+          this._tmpV2.set(car.visual.rearWheelHalfTrack, 0.08, car.visual.rearWheelLocalOffset).applyQuaternion(car.visual.root.quaternion).add(pos);
+          this.effects.spawnSmoke(this._tmpV1.x, this._tmpV1.y, this._tmpV1.z, 0.64, 'spray');
+          this.effects.spawnSmoke(this._tmpV2.x, this._tmpV2.y, this._tmpV2.z, 0.64, 'spray');
         }
       } else if (car.skyFloating && car.isPlayer) {
         car.smokeTimer += dt;
@@ -3902,18 +4163,33 @@ export class HyperDriftEngine {
       return;
     }
 
+    const camCfg = this.getCameraSettings();
     const sm = this.track.sampleAtS(this.player.totalS, this._sample);
-    const lookSm = this.track.sampleAtS(this.player.totalS + 20, this._lookSample);
+    const lookSm = this.track.sampleAtS(this.player.totalS + 22, this._lookSample);
+    const carWorldPos = this.player.visual.root.position;
     const boostZoom = this.player.boostTimer > 0;
     const snapZoom = this.player.hyperSnapTimer > 0;
 
-    // Slight lift so car sits comfortably above the side-by-side cockpit dock
-    const floatPull = this.player.skyFloating ? 3.2 : 0;
-    const backDist = (isPortrait ? 19.2 : 15.2) + floatPull + (snapZoom ? 2.4 : boostZoom ? 1.5 : this.player.isDrifting ? 0.65 : 0);
-    const heightUp = (isPortrait ? 9.8 : 7.2) + (this.player.skyFloating ? 2.4 : 0) + this.player.heightAboveRoad * (this.player.skyFloating ? 0.72 : 0.45);
+    // Smooth aerial tracking blend so jumps, barrel rolls, Sky Fling & Sky-Float keep the car framed!
+    const rawAirBlend = this.player.skyFloating || this.player.airborne
+      ? THREE.MathUtils.clamp((this.player.heightAboveRoad - 0.35) / 4.2, 0.28, 1)
+      : 0;
+    this.camAirBlend = THREE.MathUtils.damp(this.camAirBlend, rawAirBlend, 6.2, dt);
+
+    const modeDistDelta = camCfg.mode === 'close' ? -2.4 : camCfg.mode === 'far' ? 3.2 : 0;
+    const modeHeightDelta = camCfg.mode === 'close' ? -0.95 : camCfg.mode === 'far' ? 1.55 : 0;
+    const speedZoomBack = camCfg.dynamicZoom
+      ? THREE.MathUtils.clamp((this.player.velS - 50) * 0.06, 0, 2.2) + (snapZoom ? 2.4 : boostZoom ? 1.5 : this.player.isDrifting ? 0.65 : 0)
+      : 0;
+    const floatPull = this.player.skyFloating ? 3.2 : this.camAirBlend * 2.2;
+    const backDist = (isPortrait ? 19.2 : 15.2) + modeDistDelta + floatPull + speedZoomBack;
+
+    // Track car vertical elevation directly during big airtime so flips never clip above the top edge
+    const airHeightTrack = this.player.heightAboveRoad * (0.58 + this.camAirBlend * 0.32);
+    const heightUp = (isPortrait ? 9.8 : 7.2) + modeHeightDelta + (this.player.skyFloating ? 2.2 : 0) + airHeightTrack;
     const lateralFollow = this.player.skyFloating
-      ? this.player.lateral * 0.68
-      : this.player.lateral * 0.72 + this.player.driftAngle * 2.6;
+      ? this.player.lateral * 0.72
+      : this.player.lateral * 0.76 + this.player.driftAngle * 2.4;
 
     this._desiredCamPos
       .copy(sm.pos)
@@ -3921,32 +4197,51 @@ export class HyperDriftEngine {
       .addScaledVector(sm.tangent, -backDist)
       .addScaledVector(sm.normal, heightUp);
 
+    // Look target: road apex look-ahead + turn prediction on ground, shifting onto the flying car in mid-air
+    const cornerLookShift = lookSm.curvature * 5.2;
     this._desiredCamLook
       .copy(lookSm.pos)
-      .addScaledVector(lookSm.right, this.player.skyFloating ? this.player.lateral * 0.25 : this.player.lateral * 0.35 + this.player.driftAngle * 1.1)
-      .addScaledVector(lookSm.normal, 1.3 + this.player.heightAboveRoad * (this.player.skyFloating ? 0.55 : 0.32));
+      .addScaledVector(lookSm.right, this.player.lateral * 0.38 + this.player.driftAngle * 1.15 + cornerLookShift)
+      .addScaledVector(lookSm.normal, 1.35 + this.player.heightAboveRoad * 0.45);
 
-    this.camPos.lerp(this._desiredCamPos, 1 - Math.exp(-11.2 * dt));
-    this.camLook.lerp(this._desiredCamLook, 1 - Math.exp(-13.2 * dt));
+    this._tmpV1
+      .copy(carWorldPos)
+      .addScaledVector(sm.tangent, 11.5)
+      .addScaledVector(sm.normal, 0.85);
+    this._desiredCamLook.lerp(this._tmpV1, this.camAirBlend * 0.78);
+
+    const posDamp = this.camAirBlend > 0.2 ? 9.5 : 11.4;
+    const lookDamp = this.camAirBlend > 0.2 ? 11.5 : 13.4;
+    this.camPos.lerp(this._desiredCamPos, 1 - Math.exp(-posDamp * dt));
+    this.camLook.lerp(this._desiredCamLook, 1 - Math.exp(-lookDamp * dt));
 
     let sx = 0;
     let sy = 0;
-    if (this.shakeIntensity > 0.005) {
+    if (camCfg.shake && this.shakeIntensity > 0.005) {
       sx = (Math.random() - 0.5) * this.shakeIntensity * 1.35;
       sy = (Math.random() - 0.5) * this.shakeIntensity * 1.35;
       this.shakeIntensity = THREE.MathUtils.damp(this.shakeIntensity, 0, 8.5, dt);
     } else {
-      this.shakeIntensity = 0;
+      this.shakeIntensity = THREE.MathUtils.damp(this.shakeIntensity, 0, 12, dt);
     }
 
     this.camera.position.set(this.camPos.x + sx, this.camPos.y + sy, this.camPos.z);
+    this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.camLook);
-    // Subtle Hyper Drift Dutch-angle lean for dynamic arcade sensation
-    this.camera.rotation.z += -this.player.driftAngle * 0.055;
 
-    const baseFov = isPortrait ? 68 : 60;
-    const speedExtra = THREE.MathUtils.clamp((this.player.velS - 45) * 0.15, 0, 6);
-    const boostExtra = snapZoom ? 21 : boostZoom ? 14 : this.player.driftCharged ? 4.5 : this.player.driftCharge >= 0.7 ? 2.5 : 0;
+    // Smooth camera-axis quaternion bank (eliminates Euler Z gimbal twitch on hills/crests)
+    const targetBank = -this.player.driftAngle * 0.055;
+    this.camBankRoll = THREE.MathUtils.damp(this.camBankRoll, targetBank, 9, dt);
+    if (Math.abs(this.camBankRoll) > 0.0004) {
+      this._camRollQuat.setFromAxisAngle(this._camZAxis, this.camBankRoll);
+      this.camera.quaternion.multiply(this._camRollQuat);
+    }
+
+    const baseFov = (isPortrait ? 68 : 60) + (camCfg.mode === 'close' ? 2 : camCfg.mode === 'far' ? -1.5 : 0);
+    const speedExtra = camCfg.dynamicZoom ? THREE.MathUtils.clamp((this.player.velS - 45) * 0.15, 0, 6) : 0;
+    const boostExtra = camCfg.dynamicZoom
+      ? (snapZoom ? 21 : boostZoom ? 14 : this.player.driftCharged ? 4.5 : this.player.driftCharge >= 0.7 ? 2.5 : 0)
+      : 0;
     this.camFov = THREE.MathUtils.damp(this.camFov, baseFov + speedExtra + boostExtra, 7.6, dt);
     if (Math.abs(this.camFov - this.camera.fov) > 0.12) {
       this.camera.fov = this.camFov;
@@ -3966,6 +4261,7 @@ export class HyperDriftEngine {
       this.player.boostTimer > 0,
       this.player.airborne,
       this.handbrakeTouch || this.handbrakeKey,
+      this.getEnvironment().weather === 'rain',
     );
   }
 
@@ -4113,6 +4409,11 @@ export class HyperDriftEngine {
       driving: this.save.driving,
       controlLayout: this.save.controlLayout,
       environment: this.getEnvironment(),
+      haptics: this.getHaptics(),
+      audio: this.getAudio(),
+      camera: this.getCameraSettings(),
+      gameplay: this.getGameplay(),
+      overlay: this.getOverlay(),
       carCustomizations: this.save.carCustomizations ?? {},
       garageCameraPreset: this.garageCameraPreset,
       ownedAccessoryIds: this.save.ownedAccessoryIds,

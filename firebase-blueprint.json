@@ -1,0 +1,155 @@
+{
+  "entities": {
+    "PlayerSave": {
+      "title": "PlayerSave",
+      "description": "Cloud-synced race progress, unlocked cars, cosmetics, drivers, abilities, upgrades, and preferences for a single player.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID of the save owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Player display label shown inside the Cloud Save panel."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Total coin balance (0 to 100000000)."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current career track level (1 to 9999)."
+        },
+        "mapSeed": {
+          "type": "integer",
+          "description": "Active procedural track seed (1 to 9999999)."
+        },
+        "equippedCarId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "unlockedCarIds": {
+          "type": "array",
+          "description": "List of unlocked CarId identifiers (max 32)."
+        },
+        "equippedTitleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "unlockedTitleIds": {
+          "type": "array",
+          "description": "List of unlocked PlayerTitleId identifiers (max 32)."
+        },
+        "selectedWorldId": {
+          "type": "string",
+          "enum": ["sky-circuit", "sunset-canyon"],
+          "maxLength": 32
+        },
+        "bestTimeMs": {
+          "type": "integer",
+          "description": "Fastest race completion time in milliseconds (0 if none)."
+        },
+        "bestDriftScore": {
+          "type": "integer",
+          "description": "Highest single-drift score achieved."
+        },
+        "ownedAccessoryIds": {
+          "type": "array",
+          "description": "List of unlocked cosmetic accessory IDs (max 160)."
+        },
+        "ownedWinEffectIds": {
+          "type": "array",
+          "description": "List of unlocked victory effect IDs (max 64)."
+        },
+        "equippedCosmetics": {
+          "type": "object",
+          "description": "Map of equipped cosmetic IDs for roof, rear, aura, underglow, and winEffect."
+        },
+        "unlockedSpecialAbilities": {
+          "type": "array",
+          "description": "List of unlocked special ability IDs (max 16)."
+        },
+        "equippedSpecialAbility": {
+          "type": "string",
+          "enum": ["car", "phantom-eclipse", "sovereign-overdrive"],
+          "maxLength": 32
+        },
+        "unlockedCharacterIds": {
+          "type": "array",
+          "description": "List of unlocked podium driver IDs (max 32)."
+        },
+        "equippedCharacterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "carCustomizations": {
+          "type": "object",
+          "description": "Per-car paint, rim finish, stance, spoiler, and upgrade levels map."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Bundled user settings map (graphics, driving, controlLayout, environment, haptics, audio, camera, gameplay, overlay)."
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Client save schema version (1)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last sync timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "coins",
+        "level",
+        "mapSeed",
+        "equippedCarId",
+        "unlockedCarIds",
+        "equippedTitleId",
+        "unlockedTitleIds",
+        "selectedWorldId",
+        "bestTimeMs",
+        "bestDriftScore",
+        "ownedAccessoryIds",
+        "ownedWinEffectIds",
+        "equippedCosmetics",
+        "unlockedSpecialAbilities",
+        "equippedSpecialAbility",
+        "unlockedCharacterIds",
+        "equippedCharacterId",
+        "carCustomizations",
+        "settings",
+        "schemaVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/players/{playerId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerSave"
+      },
+      "description": "Private player cloud save document keyed strictly by Firebase Auth UID."
+    }
+  }
+}

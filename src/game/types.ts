@@ -818,6 +818,11 @@ export interface SaveData {
   driving: DrivingSettings;
   controlLayout: ControlLayoutSettings;
   environment?: EnvironmentSettings;
+  haptics?: HapticsSettings;
+  audio?: AudioSettings;
+  camera?: CameraSettings;
+  gameplay?: GameplaySettings;
+  overlay?: OverlaySettings;
   carCustomizations?: Partial<Record<CarId, CarCustomization>>;
   ownedAccessoryIds: string[];
   ownedWinEffectIds: string[];
@@ -885,6 +890,122 @@ export interface RaceRewards {
   totalEarned: number;
 }
 
+export type HapticsIntensity = 'low' | 'medium' | 'high';
+export interface HapticsSettings {
+  enabled: boolean;
+  intensity: HapticsIntensity;
+}
+export const DEFAULT_HAPTICS_SETTINGS: HapticsSettings = {
+  enabled: true,
+  intensity: 'medium',
+};
+
+export interface AudioSettings {
+  masterVolume: number; // 0..1
+  engineVolume: number; // 0..1
+  sfxVolume: number; // 0..1
+  musicVolume: number; // 0..1
+}
+export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
+  masterVolume: 0.9,
+  engineVolume: 0.85,
+  sfxVolume: 0.9,
+  musicVolume: 0.8,
+};
+
+export type CameraMode = 'dynamic' | 'close' | 'far';
+export interface CameraSettings {
+  mode: CameraMode;
+  shake: boolean;
+  dynamicZoom: boolean;
+}
+export const DEFAULT_CAMERA_SETTINGS: CameraSettings = {
+  mode: 'dynamic',
+  shake: true,
+  dynamicZoom: true,
+};
+
+export type BotDifficulty = 'casual' | 'pro' | 'legend';
+export interface GameplaySettings {
+  difficulty: BotDifficulty;
+}
+export const DEFAULT_GAMEPLAY_SETTINGS: GameplaySettings = {
+  difficulty: 'pro',
+};
+
+export type OverlayMode = 'minimal' | 'detailed' | 'advanced';
+export interface OverlaySettings {
+  enabled: boolean;
+  mode: OverlayMode;
+  autoOptimize: boolean;
+  showFps: boolean;
+  showAvgLow: boolean;
+  showFrameTime: boolean;
+  showGraph: boolean;
+  showBattery: boolean;
+  showMemory: boolean;
+  showEffects: boolean;
+  showAssistant: boolean;
+  offsetX: number;
+  offsetY: number;
+}
+export const DEFAULT_OVERLAY_SETTINGS: OverlaySettings = {
+  enabled: true,
+  mode: 'minimal',
+  autoOptimize: true,
+  showFps: true,
+  showAvgLow: true,
+  showFrameTime: true,
+  showGraph: true,
+  showBattery: true,
+  showMemory: true,
+  showEffects: true,
+  showAssistant: true,
+  offsetX: 0,
+  offsetY: 0,
+};
+
+export type PerfAssistantActionId =
+  | 'lower-scale'
+  | 'disable-shadows'
+  | 'normal-particles'
+  | 'cap-60';
+
+export interface PerformanceAlert {
+  id: string;
+  severity: 'ok' | 'info' | 'warn' | 'critical';
+  title: string;
+  detail: string;
+  actionLabel?: string;
+  actionId?: PerfAssistantActionId;
+}
+
+export interface PerformanceSnapshot {
+  currentFps: number;
+  avgFps: number;
+  low1Fps: number;
+  frameMs: number;
+  stabilityPct: number;
+  renderWidth: number;
+  renderHeight: number;
+  renderScalePct: number;
+  activeParticles: number;
+  activeRings: number;
+  memoryMb: number | null;
+  batteryPct: number | null;
+  batteryCharging: boolean | null;
+  quality: GraphicsQuality;
+  fpsTarget: FpsTarget;
+  shadows: boolean;
+  particles: ParticleDensity;
+  autoOptimized: boolean;
+  assistantStatus: string;
+  assistantAlerts: PerformanceAlert[];
+  historyFps: Float32Array;
+  historyMs: Float32Array;
+  historyLen: number;
+}
+
 export interface HudSnapshot {
   phase: GamePhase;
   worldId: WorldId;
@@ -925,6 +1046,11 @@ export interface HudSnapshot {
   driving: DrivingSettings;
   controlLayout: ControlLayoutSettings;
   environment: EnvironmentSettings;
+  haptics: HapticsSettings;
+  audio: AudioSettings;
+  camera: CameraSettings;
+  gameplay: GameplaySettings;
+  overlay: OverlaySettings;
   carCustomizations: Partial<Record<CarId, CarCustomization>>;
   garageCameraPreset: GarageCameraPreset;
   ownedAccessoryIds: string[];
@@ -950,6 +1076,7 @@ export interface EngineCallbacks {
   onTelemetry: (t: TelemetryFrame) => void;
   onPopup: (popup: TakedownPopup) => void;
   onBoostBurst: (kind: 'boost' | 'snap' | 'trick' | 'fling' | 'blink' | 'hop' | 'ability') => void;
+  onPerfSnapshot?: (snap: PerformanceSnapshot) => void;
 }
 
 export const CAR_CATALOG: ReadonlyArray<CarSpec> = [

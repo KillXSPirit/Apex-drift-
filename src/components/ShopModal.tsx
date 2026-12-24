@@ -3,6 +3,7 @@ import {
   Check,
   Clock,
   Coins,
+  Eye,
   Layers,
   Lock,
   Package,
@@ -12,6 +13,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { haptics } from '../game/haptics';
 import { DRIVER_CHARACTERS } from '../game/characters';
 import {
   ACCESSORY_CATALOG,
@@ -142,6 +144,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<'daily' | 'crates' | 'character' | 'abilities' | 'loadout'>('crates');
+  const [inspectPool, setInspectPool] = useState<'accessory' | 'win-effect' | null>(null);
   const [loadoutFilter, setLoadoutFilter] = useState<AccessorySlot | 'win'>('roof');
   const [loadoutQuery, setLoadoutQuery] = useState('');
   const [loadoutRarity, setLoadoutRarity] = useState<CosmeticRarity | 'all'>('all');
@@ -216,6 +219,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     setFeedback(null);
     const res = onOpenAccessoryCrate();
     if (res.ok && res.item) {
+      haptics.trigger('tap');
       onCrateOpen?.();
       const { reel, winIndex } = buildAccessoryReel(res.item);
       setRollState({
@@ -241,6 +245,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     setFeedback(null);
     const res = onOpenWinEffectCrate();
     if (res.ok && res.item) {
+      haptics.trigger('tap');
       onCrateOpen?.();
       const { reel, winIndex } = buildWinEffectReel(res.item);
       setRollState({
@@ -499,23 +504,34 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       <OddsBar />
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={rollState?.phase === 'opening' || rollState?.phase === 'rolling'}
-                      onClick={handleOpenAccCrate}
-                      className={`mt-auto flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl font-display text-sm font-extrabold tracking-wide transition active:scale-[0.97] disabled:opacity-65 ${
-                        coins >= ACCESSORY_CRATE_COST
-                          ? 'bg-gradient-to-r from-sky-400 to-cyan-300 text-slate-950 shadow-[0_6px_0_rgba(3,105,161,0.9),0_10px_24px_rgba(56,189,248,0.3)] hover:brightness-105'
-                          : 'bg-white/10 text-slate-200 ring-1 ring-white/15'
-                      }`}
-                    >
-                      <Package className="h-4 w-4" />
-                      <span className="tabular-nums">
-                        {(rollState?.phase === 'opening' || rollState?.phase === 'rolling') && rollState.result.kind === 'accessory'
-                          ? 'Opening...'
-                          : `Open Crate · ${ACCESSORY_CRATE_COST}`}
-                      </span>
-                    </button>
+                    <div className="mt-auto flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setInspectPool('accessory')}
+                        aria-label="Inspect Accessory Crate drops and odds"
+                        className="flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-white/10 px-3.5 font-display text-xs font-extrabold text-sky-200 ring-1 ring-white/15 transition hover:bg-white/18 active:scale-95"
+                      >
+                        <Eye className="h-4 w-4" />
+                        Drops
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rollState?.phase === 'opening' || rollState?.phase === 'rolling'}
+                        onClick={handleOpenAccCrate}
+                        className={`flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl font-display text-sm font-extrabold tracking-wide transition active:scale-[0.97] disabled:opacity-65 ${
+                          coins >= ACCESSORY_CRATE_COST
+                            ? 'bg-gradient-to-r from-sky-400 to-cyan-300 text-slate-950 shadow-[0_6px_0_rgba(3,105,161,0.9),0_10px_24px_rgba(56,189,248,0.3)] hover:brightness-105'
+                            : 'bg-white/10 text-slate-200 ring-1 ring-white/15'
+                        }`}
+                      >
+                        <Package className="h-4 w-4" />
+                        <span className="tabular-nums">
+                          {(rollState?.phase === 'opening' || rollState?.phase === 'rolling') && rollState.result.kind === 'accessory'
+                            ? 'Opening...'
+                            : `Open · ${ACCESSORY_CRATE_COST}`}
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -582,23 +598,34 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       <OddsBar />
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={rollState?.phase === 'opening' || rollState?.phase === 'rolling'}
-                      onClick={handleOpenWinCrate}
-                      className={`mt-auto flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl font-display text-sm font-extrabold tracking-wide transition active:scale-[0.97] disabled:opacity-65 ${
-                        coins >= WIN_EFFECT_CRATE_COST
-                          ? 'bg-gradient-to-r from-purple-400 to-fuchsia-400 text-slate-950 shadow-[0_6px_0_rgba(126,34,206,0.92),0_10px_24px_rgba(192,132,252,0.34)] hover:brightness-105'
-                          : 'bg-white/10 text-slate-200 ring-1 ring-white/15'
-                      }`}
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      <span className="tabular-nums">
-                        {(rollState?.phase === 'opening' || rollState?.phase === 'rolling') && rollState.result.kind === 'win-effect'
-                          ? 'Opening...'
-                          : `Open Crate · ${WIN_EFFECT_CRATE_COST}`}
-                      </span>
-                    </button>
+                    <div className="mt-auto flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setInspectPool('win-effect')}
+                        aria-label="Inspect Win Effect Crate drops and odds"
+                        className="flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-white/10 px-3.5 font-display text-xs font-extrabold text-purple-200 ring-1 ring-white/15 transition hover:bg-white/18 active:scale-95"
+                      >
+                        <Eye className="h-4 w-4" />
+                        Drops
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rollState?.phase === 'opening' || rollState?.phase === 'rolling'}
+                        onClick={handleOpenWinCrate}
+                        className={`flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl font-display text-sm font-extrabold tracking-wide transition active:scale-[0.97] disabled:opacity-65 ${
+                          coins >= WIN_EFFECT_CRATE_COST
+                            ? 'bg-gradient-to-r from-purple-400 to-fuchsia-400 text-slate-950 shadow-[0_6px_0_rgba(126,34,206,0.92),0_10px_24px_rgba(192,132,252,0.34)] hover:brightness-105'
+                            : 'bg-white/10 text-slate-200 ring-1 ring-white/15'
+                        }`}
+                      >
+                        <Sparkles className="h-4 w-4" />
+                        <span className="tabular-nums">
+                          {(rollState?.phase === 'opening' || rollState?.phase === 'rolling') && rollState.result.kind === 'win-effect'
+                            ? 'Opening...'
+                            : `Open · ${WIN_EFFECT_CRATE_COST}`}
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1201,6 +1228,99 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           )}
         </div>
       </div>
+
+      {/* Inspect Crate Drops & Odds Modal */}
+      {inspectPool && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/82 p-3 sm:p-5"
+          onClick={() => setInspectPool(null)}
+        >
+          <div
+            className="animate-modal flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-[#0c1428] text-white shadow-2xl ring-1 ring-white/18"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+              <div>
+                <h3 className="font-display text-lg font-extrabold tracking-wide sm:text-xl">
+                  {inspectPool === 'accessory' ? 'Accessory Crate Pool & Odds' : 'Win Effect Crate Pool & Odds'}
+                </h3>
+                <p className="text-[11px] font-semibold text-slate-400">
+                  Duplicates automatically refund coins · Hover or preview anytime
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectPool(null)}
+                aria-label="Close crate drops list"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20 active:scale-95"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-slate-950/55 px-5 py-2.5 text-[11px] font-extrabold">
+              {RARITY_ORDER.map((r) => (
+                <span
+                  key={r}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 ring-1"
+                  style={{
+                    color: RARITY_META[r].colorHex,
+                    backgroundColor: RARITY_META[r].bgHex,
+                    borderColor: `${RARITY_META[r].colorHex}55`,
+                  }}
+                >
+                  {RARITY_META[r].label} · {RARITY_META[r].oddsLabel}
+                </span>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 overflow-y-auto p-4 sm:grid-cols-2">
+              {([...RARITY_ORDER].reverse() as CosmeticRarity[]).flatMap((rarity) => {
+                const items =
+                  inspectPool === 'accessory'
+                    ? ACCESSORY_CATALOG.filter((a) => !a.titleExclusive && a.rarity === rarity)
+                    : WIN_EFFECT_CATALOG.filter((w) => w.rarity === rarity);
+                return items.map((item) => {
+                  const meta = RARITY_META[rarity];
+                  const owned =
+                    inspectPool === 'accessory'
+                      ? ownedAccessoryIds.includes(item.id)
+                      : ownedWinEffectIds.includes(item.id);
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center gap-3 rounded-2xl p-2.5 ring-1"
+                      style={{
+                        backgroundColor: meta.bgHex,
+                        borderColor: `${meta.colorHex}55`,
+                      }}
+                    >
+                      <CosmeticArt
+                        kind={inspectPool}
+                        accessory={inspectPool === 'accessory' ? (item as AccessorySpec) : undefined}
+                        winEffect={inspectPool === 'win-effect' ? (item as WinEffectSpec) : undefined}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: meta.colorHex }}>
+                          {meta.label} · {meta.oddsLabel}
+                          {inspectPool === 'accessory' ? ` · ${(item as AccessorySpec).slot}` : ''}
+                        </div>
+                        <p className="truncate font-display text-sm font-extrabold text-white">{item.name}</p>
+                      </div>
+                      {owned && (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-400/20 px-2 py-1 text-[10px] font-extrabold text-emerald-300 ring-1 ring-emerald-400/35">
+                          <Check className="h-3 w-3" /> Owned
+                        </span>
+                      )}
+                    </div>
+                  );
+                });
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Fullscreen Crate Roulette Roll & Rarity-Tiered Cutscenes (portaled to document.body) */}
       {rollState && (

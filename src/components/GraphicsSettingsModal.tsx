@@ -534,7 +534,7 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
                   </h3>
                 </div>
                 <p className="mt-1 text-xs font-medium text-emerald-100/80">
-                  Drag your Steering Wheel, Ability Button, or MPH Dash anywhere on screen and scale them up or down.
+                  Drag your Steering Wheel, Ability, Brake, or MPH Dash anywhere on screen and scale them up or down.
                 </p>
                 <div className="mt-3 flex gap-2">
                   <button
@@ -560,6 +560,7 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
                 {([
                   ['wheel', 'Steering Wheel Size', '#38bdf8'],
                   ['ability', 'Ability Button Size', '#fb923c'],
+                  ['brake', 'Brake Button Size', '#fb7185'],
                   ['dash', 'Speedometer Dash Size', '#4ade80'],
                 ] as const).map(([key, label, color]) => (
                   <div key={key} className="flex flex-col gap-1.5">

@@ -192,12 +192,14 @@ export interface ControlItemLayout {
 export interface ControlLayoutSettings {
   wheel: ControlItemLayout;
   ability: ControlItemLayout;
+  brake: ControlItemLayout;
   dash: ControlItemLayout;
 }
 
 export const DEFAULT_CONTROL_LAYOUT: ControlLayoutSettings = {
   wheel: { offsetX: 0, offsetY: 0, scale: 1 },
   ability: { offsetX: 0, offsetY: 0, scale: 1 },
+  brake: { offsetX: 0, offsetY: 0, scale: 1 },
   dash: { offsetX: 0, offsetY: 0, scale: 1 },
 };
 

@@ -15,8 +15,10 @@ interface SteeringWheelControlProps {
 export const SteeringWheelControl = forwardRef<SteeringWheelHandle, SteeringWheelControlProps>(
   ({ carId, sensitivity = 'normal', autoCenter = 'smooth', onSteerChange }, ref) => {
     const wheelRotateRef = useRef<HTMLDivElement | null>(null);
+    const driftArcRef = useRef<SVGCircleElement | null>(null);
+    const outerHaloRef = useRef<HTMLDivElement | null>(null);
     const ledRefs = useRef<Array<HTMLSpanElement | null>>([]);
-    const ledCacheRef = useRef({ level: -1, mode: '' });
+    const ledCacheRef = useRef({ level: -1, mode: '', arcPct: -1, arcCol: '' });
     const stateRef = useRef({
       dragging: false,
       pointerId: null as number | null,
@@ -38,10 +40,41 @@ export const SteeringWheelControl = forwardRef<SteeringWheelHandle, SteeringWhee
 
     useImperativeHandle(ref, () => ({
       updateTelemetry: (t: TelemetryFrame) => {
+        const cache = ledCacheRef.current;
+
+        // Live stationary outer drift-charge & boost telemetry arc ring (all 14 cars!)
+        const arcFill = t.boostActive ? t.boostRemaining : t.driftCharge;
+        const arcPct = Math.round(Math.max(0, Math.min(1, arcFill)) * 100);
+        const arcCol = t.phaseBlinkActive
+          ? '#67e8f9'
+          : t.hyperSnapActive
+            ? '#e879f9'
+            : t.boostActive
+              ? '#fb923c'
+              : t.driftCharged
+                ? '#c084fc'
+                : t.driftTier === 2
+                  ? '#fbbf24'
+                  : t.driftTier === 1
+                    ? '#38bdf8'
+                    : '#475569';
+        if (driftArcRef.current && (arcPct !== cache.arcPct || arcCol !== cache.arcCol)) {
+          const circ = 2 * Math.PI * 76;
+          cache.arcPct = arcPct;
+          driftArcRef.current.style.strokeDashoffset = (circ * (1 - arcPct / 100)).toFixed(1);
+          if (arcCol !== cache.arcCol) {
+            cache.arcCol = arcCol;
+            driftArcRef.current.style.stroke = arcCol;
+            if (outerHaloRef.current) {
+              outerHaloRef.current.style.boxShadow =
+                arcPct >= 18 ? `0 0 22px ${arcCol}55, inset 0 0 14px ${arcCol}24` : 'none';
+            }
+          }
+        }
+
         if (carId === 'cyber-electric' || carId === 'apex-formula' || carId === 'starlight-gt') {
           const level = t.hyperSnapActive ? 7 : t.boostActive ? 7 : Math.round(t.rpmRatio * 7);
           const mode = t.hyperSnapActive ? 'snap' : t.boostActive ? 'boost' : 'norm';
-          const cache = ledCacheRef.current;
           if (level === cache.level && mode === cache.mode) return;
           cache.level = level;
           cache.mode = mode;
@@ -169,8 +202,41 @@ export const SteeringWheelControl = forwardRef<SteeringWheelHandle, SteeringWhee
         onPointerCancel={handlePointerUp}
         className="pointer-events-auto relative flex h-[114px] w-[114px] shrink-0 touch-none items-center justify-center sm:h-[164px] sm:w-[164px]"
       >
-        {/* Subtle stationary backing shadow ring for instant thumb target recognition */}
-        <div className="pointer-events-none absolute inset-1 rounded-full bg-slate-950/38 ring-1 ring-white/15" />
+        {/* Stationary outer cockpit glow ring with live drift-charge / boost arc! */}
+        <div
+          ref={outerHaloRef}
+          className="pointer-events-none absolute inset-0 rounded-full bg-slate-950/42 ring-1 ring-white/15 transition-shadow duration-150"
+        />
+        <svg
+          viewBox="0 0 160 160"
+          className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
+        >
+          <circle
+            cx="80"
+            cy="80"
+            r="76"
+            fill="none"
+            stroke="rgba(255,255,255,0.08)"
+            strokeWidth="3.5"
+          />
+          <circle
+            ref={driftArcRef}
+            cx="80"
+            cy="80"
+            r="76"
+            fill="none"
+            stroke="#475569"
+            strokeWidth="4"
+            strokeDasharray={(2 * Math.PI * 76).toFixed(1)}
+            strokeDashoffset={(2 * Math.PI * 76).toFixed(1)}
+            strokeLinecap="round"
+          />
+        </svg>
+        {/* Top 12 o'clock center notch */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[2px] left-1/2 h-2 w-1 -translate-x-1/2 rounded-full bg-white/75"
+        />
 
         {/* Rotating wheel artwork (compositor-only GPU rotation) */}
         <div

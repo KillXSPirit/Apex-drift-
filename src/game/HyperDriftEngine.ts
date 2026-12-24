@@ -336,7 +336,7 @@ export class HyperDriftEngine {
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(62, w / Math.max(1, h), 0.5, 1100);
+    this.camera = new THREE.PerspectiveCamera(62, w / Math.max(1, h), 0.5, 2100);
 
     this.hemiLight = new THREE.HemisphereLight(0xbfe8ff, 0xfde68a, 0.94);
     this.scene.add(this.hemiLight);
@@ -450,6 +450,7 @@ export class HyperDriftEngine {
     v.shadowMesh.position.set(0, 0.04, 0);
     v.shadowMesh.scale.setScalar(1.38);
     v.flames.group.visible = false;
+    v.underglowMesh.visible = this.getEnvironment().timeOfDay === 'night';
     this.garageTurntable.add(v.root);
     this.garageTurntable.add(v.shadowMesh);
     this.garagePreviewCar = v;
@@ -504,6 +505,13 @@ export class HyperDriftEngine {
     this.applyLevelAtmosphere(this.track.theme);
     if (this.rainLines) {
       this.rainLines.visible = env.weather === 'rain';
+    }
+    const isNight = env.timeOfDay === 'night';
+    if (this.garagePreviewCar) {
+      this.garagePreviewCar.underglowMesh.visible = isNight;
+    }
+    for (const c of this.cars) {
+      c.visual.underglowMesh.visible = isNight;
     }
     this.sound.setRainAmbient(env.weather === 'rain' && this.phase === 'racing');
   }
@@ -833,8 +841,15 @@ export class HyperDriftEngine {
   }
 
   private syncEquippedCosmeticsToVisuals(): void {
-    this.player?.visual.applyCosmetics(this.save.equippedCosmetics);
-    this.garagePreviewCar?.applyCosmetics(this.save.equippedCosmetics);
+    const isNight = this.getEnvironment().timeOfDay === 'night';
+    if (this.player) {
+      this.player.visual.applyCosmetics(this.save.equippedCosmetics);
+      this.player.visual.underglowMesh.visible = isNight;
+    }
+    if (this.garagePreviewCar) {
+      this.garagePreviewCar.applyCosmetics(this.save.equippedCosmetics);
+      this.garagePreviewCar.underglowMesh.visible = isNight;
+    }
   }
 
   public redeemTitleCode(rawCode: string): { ok: boolean; title?: PlayerTitleSpec; message: string } {
@@ -879,6 +894,7 @@ export class HyperDriftEngine {
     this.save.controlLayout = {
       wheel: { ...layout.wheel },
       ability: { ...layout.ability },
+      brake: { ...layout.brake },
       dash: { ...layout.dash },
     };
     this.markSaveDirty();
@@ -891,6 +907,7 @@ export class HyperDriftEngine {
     this.save.controlLayout = {
       wheel: { ...DEFAULT_CONTROL_LAYOUT.wheel },
       ability: { ...DEFAULT_CONTROL_LAYOUT.ability },
+      brake: { ...DEFAULT_CONTROL_LAYOUT.brake },
       dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
     };
     persistSaveData(this.save);
@@ -3599,55 +3616,61 @@ export class HyperDriftEngine {
 
       car.visual.taillightMat.emissiveIntensity = car.isDrifting ? 2.4 : 1.1;
 
-      // Dynamic neon underglow halo (vividly respects equipped cosmetic underglow color!)
-      let wantGlowOpacity =
-        car.visual.customGlowColor !== null
-          ? 0.86
-          : car.carId === 'starlight-gt' ||
-              car.carId === 'cyber-electric' ||
-              car.carId === 'phantom-drift' ||
-              car.carId === 'aurora-valkyrie' ||
-              car.carId === 'solaris-ronin' ||
-              car.carId === 'celestial-apex' ||
-              car.carId === 'nebula-phantom' ||
-              car.carId === 'chrono-hyperion' ||
-              car.carId === 'omega-sovereign' ||
-              car.carId === 'magma-buggy'
-            ? 0.34
-            : 0.0;
-      let wantGlowHex: number | null = car.visual.customGlowColor;
-      if (car.isPlayer && this.phaseBlinkTimer > 0) {
-        wantGlowHex = this.activeAbilityId === 'sovereign-overdrive' ? 0xfde047 : 0x67e8f9;
-        wantGlowOpacity = 0.92;
-      } else if (car.hyperSnapTimer > 0) {
-        wantGlowHex = this.activeAbilityId === 'sovereign-overdrive' && this.abilityActiveTimer > 0 ? 0xfde047 : 0xc084fc;
-        wantGlowOpacity = 0.86;
-      } else if (car.isPlayer && this.abilityActiveTimer > 0) {
-        wantGlowHex = this.getAbilityColorNum(
-          resolveEffectiveAbility(car.carId, this.save.equippedSpecialAbility).colorHex,
-        );
-        wantGlowOpacity = 0.78;
-      } else if (car.skyFloating) {
-        wantGlowHex = car.skyFloatLift < 0.48 ? 0xfb7185 : car.skyFloatLift >= 0.9 ? 0xfde047 : 0x38bdf8;
-        wantGlowOpacity = 0.68 + Math.sin(t * 9) * 0.14;
-      } else if (car.boostTimer > 0) {
-        wantGlowHex = car.visual.customGlowColor ?? (car.carId === 'starlight-gt' || car.carId === 'celestial-apex' || car.carId === 'omega-sovereign' ? 0xfacc15 : 0x38bdf8);
-        wantGlowOpacity = 0.68;
-      } else if (car.driftCharged) {
-        wantGlowHex = 0xc084fc;
-        wantGlowOpacity = 0.56;
-      } else if (car.isDrifting && car.driftCharge >= 0.7) {
-        wantGlowHex = 0xf97316;
-        wantGlowOpacity = 0.46;
-      } else if (car.isDrifting && car.driftCharge >= 0.36) {
-        wantGlowHex = 0x22d3ee;
-        wantGlowOpacity = 0.38;
-      }
-      if (wantGlowHex !== null && car.visual.underglowMat.color.getHex() !== wantGlowHex) {
-        car.visual.underglowMat.color.setHex(wantGlowHex);
-      }
-      if (Math.abs(car.visual.underglowMat.opacity - wantGlowOpacity) > 0.01) {
-        car.visual.underglowMat.opacity = wantGlowOpacity;
+      // Dynamic neon underglow halo — ONLY visible at Night so it pops vividly on dark asphalt!
+      const isNight = this.getEnvironment().timeOfDay === 'night';
+      if (!isNight) {
+        if (car.visual.underglowMesh.visible) car.visual.underglowMesh.visible = false;
+      } else {
+        if (!car.visual.underglowMesh.visible) car.visual.underglowMesh.visible = true;
+        let wantGlowOpacity =
+          car.visual.customGlowColor !== null
+            ? 1.0
+            : car.carId === 'starlight-gt' ||
+                car.carId === 'cyber-electric' ||
+                car.carId === 'phantom-drift' ||
+                car.carId === 'aurora-valkyrie' ||
+                car.carId === 'solaris-ronin' ||
+                car.carId === 'celestial-apex' ||
+                car.carId === 'nebula-phantom' ||
+                car.carId === 'chrono-hyperion' ||
+                car.carId === 'omega-sovereign' ||
+                car.carId === 'magma-buggy'
+              ? 0.52
+              : 0.0;
+        let wantGlowHex: number | null = car.visual.customGlowColor;
+        if (car.isPlayer && this.phaseBlinkTimer > 0) {
+          wantGlowHex = this.activeAbilityId === 'sovereign-overdrive' ? 0xfde047 : 0x67e8f9;
+          wantGlowOpacity = 1.0;
+        } else if (car.hyperSnapTimer > 0) {
+          wantGlowHex = this.activeAbilityId === 'sovereign-overdrive' && this.abilityActiveTimer > 0 ? 0xfde047 : 0xc084fc;
+          wantGlowOpacity = 0.96;
+        } else if (car.isPlayer && this.abilityActiveTimer > 0) {
+          wantGlowHex = this.getAbilityColorNum(
+            resolveEffectiveAbility(car.carId, this.save.equippedSpecialAbility).colorHex,
+          );
+          wantGlowOpacity = 0.92;
+        } else if (car.skyFloating) {
+          wantGlowHex = car.skyFloatLift < 0.48 ? 0xfb7185 : car.skyFloatLift >= 0.9 ? 0xfde047 : 0x38bdf8;
+          wantGlowOpacity = 0.8 + Math.sin(t * 9) * 0.16;
+        } else if (car.boostTimer > 0) {
+          wantGlowHex = car.visual.customGlowColor ?? (car.carId === 'starlight-gt' || car.carId === 'celestial-apex' || car.carId === 'omega-sovereign' ? 0xfacc15 : 0x38bdf8);
+          wantGlowOpacity = 0.86;
+        } else if (car.driftCharged) {
+          wantGlowHex = 0xc084fc;
+          wantGlowOpacity = 0.72;
+        } else if (car.isDrifting && car.driftCharge >= 0.7) {
+          wantGlowHex = 0xf97316;
+          wantGlowOpacity = 0.62;
+        } else if (car.isDrifting && car.driftCharge >= 0.36) {
+          wantGlowHex = 0x22d3ee;
+          wantGlowOpacity = 0.52;
+        }
+        if (wantGlowHex !== null && car.visual.underglowMat.color.getHex() !== wantGlowHex) {
+          car.visual.underglowMat.color.setHex(wantGlowHex);
+        }
+        if (Math.abs(car.visual.underglowMat.opacity - wantGlowOpacity) > 0.01) {
+          car.visual.underglowMat.opacity = wantGlowOpacity;
+        }
       }
       // Skip cosmetic orbiter updates for far rival cars for silky FPS!
       if (car.isPlayer || Math.abs(car.totalS - this.player.totalS) < 120) {
@@ -4005,6 +4028,33 @@ export class HyperDriftEngine {
       bestDriftScore: this.save.bestDriftScore ?? 0,
       handbrakeActive: this.handbrakeTouch || this.handbrakeKey,
     });
+  }
+
+  public getMinimapSnapshot(): {
+    points: ReadonlyArray<{ x: number; z: number }>;
+    bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+    cars: Array<{ x: number; z: number; yaw: number; isPlayer: boolean; color: string }>;
+    accentHex: string;
+    boostActive: boolean;
+  } {
+    const cars = this.cars.map((c) => {
+      const p = c.visual.root.position;
+      const spec = getCarSpec(c.carId);
+      return {
+        x: p.x,
+        z: p.z,
+        yaw: c.visual.root.rotation.y,
+        isPlayer: c.isPlayer,
+        color: c.isPlayer ? '#ffffff' : spec.accentHex,
+      };
+    });
+    return {
+      points: this.track.minimapPoints,
+      bounds: this.track.minimapBounds,
+      cars,
+      accentHex: this.track.theme.accentHex,
+      boostActive: this.player.boostTimer > 0 || this.player.hyperSnapTimer > 0,
+    };
   }
 
   private computePlayerPosition(): number {

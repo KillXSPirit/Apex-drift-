@@ -1172,8 +1172,8 @@ export function createLowPolyCar(
     if (glowSpec) {
       customGlowColor = glowSpec.primaryColor;
       underglowMat.color.setHex(glowSpec.primaryColor);
-      underglowMat.opacity = Math.max(0.84, defaultGlowOpacity);
-      underglowMesh.scale.set(1.22, 1.18, 1);
+      underglowMat.opacity = 1.0;
+      underglowMesh.scale.set(1.36, 1.32, 1);
     } else {
       customGlowColor = null;
       underglowMat.color.setHex(defaultGlowColor);

@@ -102,6 +102,7 @@ function sanitizeControlLayout(raw: unknown): ControlLayoutSettings {
     return {
       wheel: { ...DEFAULT_CONTROL_LAYOUT.wheel },
       ability: { ...DEFAULT_CONTROL_LAYOUT.ability },
+      brake: { ...DEFAULT_CONTROL_LAYOUT.brake },
       dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
     };
   }
@@ -109,6 +110,7 @@ function sanitizeControlLayout(raw: unknown): ControlLayoutSettings {
   return {
     wheel: sanitizeControlItem(obj.wheel, DEFAULT_CONTROL_LAYOUT.wheel),
     ability: sanitizeControlItem(obj.ability, DEFAULT_CONTROL_LAYOUT.ability),
+    brake: sanitizeControlItem(obj.brake, DEFAULT_CONTROL_LAYOUT.brake),
     dash: sanitizeControlItem(obj.dash, DEFAULT_CONTROL_LAYOUT.dash),
   };
 }

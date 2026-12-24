@@ -59,6 +59,8 @@ export interface SkyTrack {
   ramps: StuntRamp[];
   speedGates: SpeedGate[];
   coins: TrackCoin[];
+  minimapPoints: ReadonlyArray<{ x: number; z: number }>;
+  minimapBounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   motes: THREE.Points;
   sampleAtS: (s: number, out: TrackSample) => TrackSample;
   getRampHeight: (s: number, lateral: number) => { height: number; onRamp: boolean; ramp: StuntRamp | null; t: number };
@@ -148,12 +150,12 @@ function buildLevelControlPoints(
       elev = 19 + Math.cos(t * 4 + elevPhase) * 10.5;
     }
 
-    const clampedR = THREE.MathUtils.clamp(r + (rng() - 0.5) * 16, 174, 362);
+    const clampedR = THREE.MathUtils.clamp(r + (rng() - 0.5) * 16, 174, 362) * 1.55;
     const angle = t + rotOffset;
     const x = Math.cos(angle) * clampedR * stretchX;
     const z = Math.sin(angle) * clampedR * stretchZ;
     const startFlatten = i === 0 || i === 1 || i === pointCount - 1 ? 0.25 : 1.0;
-    const y = 18 + (elev - 18) * startFlatten;
+    const y = 18 + (elev - 18) * 1.2 * startFlatten;
     pts.push(new THREE.Vector3(x, y, z));
   }
 
@@ -189,7 +191,7 @@ export function createSkyTrack(
       : 'Sky Classic';
   const controlPoints = generated
     ? generated.points
-    : worldId === 'sunset-canyon'
+    : (worldId === 'sunset-canyon'
       ? [
           new THREE.Vector3(0, 16, 75),
           new THREE.Vector3(0, 16, 0),
@@ -218,7 +220,8 @@ export function createSkyTrack(
           new THREE.Vector3(192, 16, 182),
           new THREE.Vector3(102, 22, 200),
           new THREE.Vector3(18, 19, 170),
-        ];
+        ]
+    ).map((p) => new THREE.Vector3(p.x * 1.55, p.y, p.z * 1.55));
 
   const curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.5);
   const totalLength = curve.getLength();
@@ -228,8 +231,8 @@ export function createSkyTrack(
   for (const p of controlPoints) center.add(p);
   center.divideScalar(controlPoints.length);
 
-  // 240 segments = crisp smooth banking with 33% fewer triangles & faster generation!
-  const SAMPLE_COUNT = 240;
+  // 280 segments = silky smooth banking across the longer ~55% expanded grand circuit!
+  const SAMPLE_COUNT = 280;
   const samples: TrackSample[] = [];
   const rawPoints: THREE.Vector3[] = [];
   const rawTangents: THREE.Vector3[] = [];
@@ -546,29 +549,40 @@ export function createSkyTrack(
   disposables.push(flagGeo);
   group.add(archGroup);
 
-  // --- 2 STUNT JUMP RAMPS (seeded positions on new levels!) ---
-  const r1Frac = useSignatureLv1 ? 0.23 : 0.21 + rng() * 0.1;
-  const r2Frac = useSignatureLv1 ? 0.78 : 0.68 + rng() * 0.12;
+  // --- 3 STUNT JUMP RAMPS (seeded positions across the expanded grand circuit!) ---
+  const r1Frac = useSignatureLv1 ? 0.19 : 0.18 + rng() * 0.06;
+  const r2Frac = useSignatureLv1 ? 0.51 : 0.47 + rng() * 0.07;
+  const r3Frac = useSignatureLv1 ? 0.81 : 0.76 + rng() * 0.08;
   const ramps: StuntRamp[] = [
     {
       id: 1,
       sStart: totalLength * r1Frac,
-      sEnd: totalLength * r1Frac + 17.5,
-      length: 17.5,
-      height: 3.25,
+      sEnd: totalLength * r1Frac + 19.5,
+      length: 19.5,
+      height: 3.55,
       lateralCenter: 0,
-      halfWidth: 6.4,
-      launchSpeedY: 17.2,
+      halfWidth: 6.6,
+      launchSpeedY: 18.0,
     },
     {
       id: 2,
       sStart: totalLength * r2Frac,
-      sEnd: totalLength * r2Frac + 18.5,
-      length: 18.5,
-      height: 3.45,
+      sEnd: totalLength * r2Frac + 21.0,
+      length: 21.0,
+      height: 3.9,
+      lateralCenter: 0,
+      halfWidth: 7.0,
+      launchSpeedY: 19.6,
+    },
+    {
+      id: 3,
+      sStart: totalLength * r3Frac,
+      sEnd: totalLength * r3Frac + 19.5,
+      length: 19.5,
+      height: 3.65,
       lateralCenter: 0,
       halfWidth: 6.8,
-      launchSpeedY: 18.4,
+      launchSpeedY: 18.6,
     },
   ];
 
@@ -642,7 +656,7 @@ export function createSkyTrack(
   };
 
   // --- GRADIENT SKY DOME ---
-  const skyGeo = new THREE.SphereGeometry(860, 20, 12);
+  const skyGeo = new THREE.SphereGeometry(1620, 20, 12);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -704,10 +718,10 @@ export function createSkyTrack(
 
   const cloudLayerAMats: THREE.Matrix4[] = [];
   const cloudLayerBMats: THREE.Matrix4[] = [];
-  for (let i = 0; i < 30; i++) {
-    const angle = (i / 30) * Math.PI * 2 + rng() * 0.15;
-    const radius = 160 + ((i * 79) % 330);
-    const y = i % 3 === 0 ? -24 - ((i * 17) % 34) : 54 + ((i * 23) % 62);
+  for (let i = 0; i < 38; i++) {
+    const angle = (i / 38) * Math.PI * 2 + rng() * 0.15;
+    const radius = 240 + ((i * 113) % 480);
+    const y = i % 3 === 0 ? -24 - ((i * 17) % 36) : 64 + ((i * 23) % 72);
     const bx = Math.cos(angle) * radius + center.x;
     const bz = Math.sin(angle) * radius + center.z;
     const puffCount = 3 + (i % 2);
@@ -858,15 +872,18 @@ export function createSkyTrack(
   disposables.push(coinGeo, coinMat);
 
   const coinGroups: Array<{ startFrac: number; count: number; spacing: number; lat: number; airArc?: boolean }> = [
-    { startFrac: 0.05, count: 5, spacing: 9.5, lat: 0 },
-    { startFrac: 0.14, count: 5, spacing: 10, lat: isCanyonStyle ? -3.0 : 3.2 },
-    { startFrac: r1Frac + 0.002, count: 5, spacing: 8.5, lat: 0, airArc: true },
-    { startFrac: 0.34, count: 5, spacing: 10, lat: isCanyonStyle ? 2.8 : -3.0 },
-    { startFrac: 0.44, count: 5, spacing: 10, lat: 2.4 },
-    { startFrac: 0.55, count: 5, spacing: 10.5, lat: -2.2 },
-    { startFrac: 0.66, count: 5, spacing: 10, lat: 2.8 },
-    { startFrac: r2Frac + 0.002, count: 5, spacing: 8.5, lat: 0, airArc: true },
-    { startFrac: 0.89, count: 5, spacing: 10, lat: -2.6 },
+    { startFrac: 0.04, count: 5, spacing: 11, lat: 0 },
+    { startFrac: 0.11, count: 5, spacing: 12, lat: isCanyonStyle ? -3.0 : 3.2 },
+    { startFrac: r1Frac + 0.002, count: 5, spacing: 9.5, lat: 0, airArc: true },
+    { startFrac: 0.27, count: 5, spacing: 12, lat: isCanyonStyle ? 2.8 : -3.0 },
+    { startFrac: 0.35, count: 5, spacing: 12, lat: 2.4 },
+    { startFrac: 0.43, count: 5, spacing: 12, lat: -2.2 },
+    { startFrac: r2Frac + 0.002, count: 5, spacing: 9.8, lat: 0, airArc: true },
+    { startFrac: 0.60, count: 5, spacing: 12, lat: 2.8 },
+    { startFrac: 0.68, count: 5, spacing: 12, lat: -2.6 },
+    { startFrac: r3Frac + 0.002, count: 5, spacing: 9.5, lat: 0, airArc: true },
+    { startFrac: 0.88, count: 5, spacing: 11.5, lat: 2.4 },
+    { startFrac: 0.94, count: 5, spacing: 11, lat: 0 },
   ];
 
   let coinIdx = 0;
@@ -912,7 +929,7 @@ export function createSkyTrack(
 
   // --- NEON CHEVRON SPEED GATE ARCHES ---
   const speedGates: SpeedGate[] = [];
-  const gateFractions = [0.13, 0.37, 0.62, 0.87];
+  const gateFractions = [0.10, 0.27, 0.43, 0.60, 0.76, 0.90];
   const gatePillarGeo = new THREE.BoxGeometry(0.7, 9.2, 0.9);
   const gateArchGeo = new THREE.TorusGeometry(trackHalfWidth * 0.92, 0.38, 5, 16, Math.PI);
   const gateStripGeo = new THREE.PlaneGeometry(trackHalfWidth * 1.68, 2.2);
@@ -1218,6 +1235,23 @@ export function createSkyTrack(
     }
   };
 
+  // Pre-bake lightweight minimap polyline & bounding box ONCE on track build (zero per-frame math!)
+  const minimapPoints: Array<{ x: number; z: number }> = [];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  const miniStep = Math.max(1, Math.floor(SAMPLE_COUNT / 96));
+  for (let i = 0; i < SAMPLE_COUNT; i += miniStep) {
+    const p = samples[i].pos;
+    minimapPoints.push({ x: p.x, z: p.z });
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
+  const minimapBounds = { minX, maxX, minZ, maxZ };
+
   return {
     worldId,
     level,
@@ -1230,6 +1264,8 @@ export function createSkyTrack(
     ramps,
     speedGates,
     coins,
+    minimapPoints,
+    minimapBounds,
     motes,
     sampleAtS,
     getRampHeight,

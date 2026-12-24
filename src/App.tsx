@@ -10,7 +10,9 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PopupLayer, PopupLayerHandle } from './components/PopupLayer';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ShopModal } from './components/ShopModal';
+import { SpeedLinesHandle, SpeedLinesOverlay } from './components/SpeedLinesOverlay';
 import { SteeringWheelControl, SteeringWheelHandle } from './components/SteeringWheelControl';
+import { TrackMinimap, TrackMinimapHandle } from './components/TrackMinimap';
 import { TrickBookModal } from './components/TrickBookModal';
 import { VictoryPodium } from './components/VictoryPodium';
 import { DEFAULT_CHARACTER_ID } from './game/characters';
@@ -88,6 +90,7 @@ const INITIAL_HUD: HudSnapshot = {
   controlLayout: {
     wheel: { ...DEFAULT_CONTROL_LAYOUT.wheel },
     ability: { ...DEFAULT_CONTROL_LAYOUT.ability },
+    brake: { ...DEFAULT_CONTROL_LAYOUT.brake },
     dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
   },
   environment: { ...DEFAULT_ENVIRONMENT_SETTINGS },
@@ -139,6 +142,8 @@ export default function App() {
   const dashRef = useRef<CarDashboardHandle | null>(null);
   const abilityRef = useRef<AbilityButtonHandle | null>(null);
   const driftScoreRef = useRef<DriftScoreHandle | null>(null);
+  const minimapRef = useRef<TrackMinimapHandle | null>(null);
+  const speedLinesRef = useRef<SpeedLinesHandle | null>(null);
   const popupRef = useRef<PopupLayerHandle | null>(null);
   const boostFlashRef = useRef<HTMLDivElement | null>(null);
   const boostFlashAnimRef = useRef<Animation | null>(null);
@@ -158,6 +163,9 @@ export default function App() {
       dashRef.current?.updateTelemetry(t);
       abilityRef.current?.updateTelemetry(t);
       driftScoreRef.current?.updateTelemetry(t);
+      speedLinesRef.current?.updateTelemetry(t);
+      const eng = engineRef.current;
+      if (eng) minimapRef.current?.draw(eng.getMinimapSnapshot());
     };
 
     const handlePopup = (popup: TakedownPopup) => {
@@ -324,11 +332,17 @@ export default function App() {
         className="pointer-events-none fixed inset-0 z-10 opacity-0 will-change-transform"
       />
 
+      {/* Pure GPU-composited high-speed radial rush lines */}
+      {hud.phase === 'racing' && <SpeedLinesOverlay ref={speedLinesRef} />}
+
       {/* Zero-re-render Stunt / Takedown / Ability Popups */}
       <PopupLayer ref={popupRef} />
 
       {/* Zero-re-render Live Drift Score, Multiplier & Personal Best HUD */}
-      {hud.phase === 'racing' && <DriftScoreHud ref={driftScoreRef} />}
+      {hud.phase === 'racing' && !controlEditorOpen && <DriftScoreHud ref={driftScoreRef} />}
+
+      {/* Zero-re-render Live Glowing Track Radar Minimap */}
+      {hud.phase === 'racing' && !controlEditorOpen && <TrackMinimap ref={minimapRef} />}
 
       {/* Active Race Top HUD */}
       {hud.phase === 'racing' && (
@@ -418,8 +432,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Active Race Side-by-Side Interactive Steering Wheel + Ability Button + Custom Car MPH Dashboard (fits 360px+ phones!) */}
-      {hud.phase === 'racing' && (
+      {/* Active Race Side-by-Side Interactive Steering Wheel + Brake/Ability + Custom Car MPH Dashboard */}
+      {hud.phase === 'racing' && !controlEditorOpen && (
         <div className="safe-bottom safe-x pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-center gap-2 pb-1 sm:gap-4 sm:pb-2">
           <div
             style={{
@@ -435,13 +449,7 @@ export default function App() {
               onSteerChange={handleSteerChange}
             />
           </div>
-          <div
-            className="flex flex-col items-center gap-1.5"
-            style={{
-              transform: `translate3d(${hud.controlLayout.ability.offsetX}px, ${hud.controlLayout.ability.offsetY}px, 0) scale(${hud.controlLayout.ability.scale})`,
-              transformOrigin: 'bottom center',
-            }}
-          >
+          <div className="flex flex-col items-center gap-1.5">
             <button
               type="button"
               onPointerDown={() => handleHandbrake(true)}
@@ -449,15 +457,26 @@ export default function App() {
               onPointerCancel={() => handleHandbrake(false)}
               onPointerLeave={() => handleHandbrake(false)}
               aria-label="Handbrake"
-              className="pointer-events-auto flex min-h-[30px] items-center justify-center rounded-xl bg-rose-500/80 px-3 font-display text-[10px] font-extrabold tracking-widest text-white shadow-lg ring-1 ring-rose-300/65 transition active:scale-95 active:bg-rose-400"
+              style={{
+                transform: `translate3d(${hud.controlLayout.brake.offsetX}px, ${hud.controlLayout.brake.offsetY}px, 0) scale(${hud.controlLayout.brake.scale})`,
+                transformOrigin: 'bottom center',
+              }}
+              className="pointer-events-auto flex min-h-[30px] items-center justify-center rounded-xl bg-rose-500/80 px-3 font-display text-[10px] font-extrabold tracking-widest text-white shadow-lg ring-1 ring-rose-300/65 transition active:bg-rose-400"
             >
               BRAKE
             </button>
-            <AbilityButton
-              ref={abilityRef}
-              ability={effectiveAbility}
-              onActivate={handleActivateAbility}
-            />
+            <div
+              style={{
+                transform: `translate3d(${hud.controlLayout.ability.offsetX}px, ${hud.controlLayout.ability.offsetY}px, 0) scale(${hud.controlLayout.ability.scale})`,
+                transformOrigin: 'bottom center',
+              }}
+            >
+              <AbilityButton
+                ref={abilityRef}
+                ability={effectiveAbility}
+                onActivate={handleActivateAbility}
+              />
+            </div>
           </div>
           <div
             className="relative h-[96px] w-[158px] shrink-0 sm:h-[136px] sm:w-[232px]"

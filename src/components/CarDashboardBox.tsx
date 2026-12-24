@@ -23,6 +23,7 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
   const batRef = useRef<HTMLSpanElement | null>(null);
   const tiltIconRef = useRef<HTMLDivElement | null>(null);
   const tiltDegRef = useRef<HTMLSpanElement | null>(null);
+  const shiftLedRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const cacheRef = useRef({
     mph: '',
     gear: '',
@@ -35,6 +36,8 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
     bat: '',
     tilt: -999,
     tiltTxt: '',
+    shiftLv: -1,
+    shiftMode: '',
   });
 
   useImperativeHandle(ref, () => ({
@@ -205,12 +208,57 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
           tiltDegRef.current.textContent = tiltTxt;
         }
       }
+
+      // Universal 7-LED shift light bar (GT / F1 cockpit feel across all 14 cars!)
+      const shiftLv = t.hyperSnapActive || t.boostActive ? 7 : Math.round(Math.max(0, Math.min(1, t.rpmRatio)) * 7);
+      const shiftMode = t.hyperSnapActive ? 'snap' : t.boostActive ? 'boost' : 'norm';
+      if (shiftLv !== c.shiftLv || shiftMode !== c.shiftMode) {
+        c.shiftLv = shiftLv;
+        c.shiftMode = shiftMode;
+        for (let i = 0; i < 7; i++) {
+          const led = shiftLedRefs.current[i];
+          if (!led) continue;
+          if (i < shiftLv) {
+            led.style.opacity = '1';
+            led.style.backgroundColor =
+              shiftMode === 'snap'
+                ? '#e879f9'
+                : shiftMode === 'boost'
+                  ? '#38bdf8'
+                  : i >= 5
+                    ? '#f43f5e'
+                    : i >= 3
+                      ? '#facc15'
+                      : '#4ade80';
+          } else {
+            led.style.opacity = '0.18';
+            led.style.backgroundColor = '#334155';
+          }
+        }
+      }
     },
   }));
 
+  const renderShiftStrip = () => (
+    <div className="pointer-events-none mb-1 flex items-center justify-center gap-1 rounded-full bg-slate-950/90 px-2 py-0.5 ring-1 ring-white/12">
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+        <span
+          key={i}
+          ref={(el) => {
+            shiftLedRefs.current[i] = el;
+          }}
+          className="h-1.5 w-3 rounded-full bg-slate-700"
+          style={{ opacity: 0.18 }}
+        />
+      ))}
+    </div>
+  );
+
   if (carId === 'street-tuner') {
     return (
-      <div className="pointer-events-none flex h-[126px] w-[196px] shrink-0 flex-col justify-between rounded-2xl bg-slate-950/86 p-3 text-white shadow-2xl ring-1 ring-orange-500/45 sm:h-[136px] sm:w-[222px]">
+      <div className="flex flex-col items-end">
+        {renderShiftStrip()}
+        <div className="pointer-events-none flex h-[126px] w-[196px] shrink-0 flex-col justify-between rounded-2xl bg-slate-950/86 p-3 text-white shadow-2xl ring-1 ring-orange-500/45 sm:h-[136px] sm:w-[222px]">
         <div className="flex items-center justify-between gap-2">
           {/* Glowing orange/white analog tach ring */}
           <div className="relative h-[68px] w-[68px] shrink-0">
@@ -260,13 +308,16 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
             <div ref={boostBarRef} className="h-full w-0 rounded-full bg-amber-400" />
           </div>
         </div>
+        </div>
       </div>
     );
   }
 
   if (carId === 'muscle-charger') {
     return (
-      <div className="pointer-events-none flex h-[126px] w-[206px] shrink-0 flex-col justify-between rounded-2xl bg-stone-950/90 p-2.5 text-amber-50 shadow-2xl ring-2 ring-amber-400/55 sm:h-[136px] sm:w-[232px]">
+      <div className="flex flex-col items-end">
+        {renderShiftStrip()}
+        <div className="pointer-events-none flex h-[126px] w-[206px] shrink-0 flex-col justify-between rounded-2xl bg-stone-950/90 p-2.5 text-amber-50 shadow-2xl ring-2 ring-amber-400/55 sm:h-[136px] sm:w-[232px]">
         <div className="flex items-center justify-around gap-1.5">
           {/* Vintage chrome dial 1: MPH */}
           <div className="relative h-[70px] w-[70px] rounded-full bg-stone-900 ring-2 ring-slate-300/75">
@@ -309,13 +360,16 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
             <div ref={boostBarRef} className="h-full w-0 rounded-full bg-amber-400" />
           </div>
         </div>
+        </div>
       </div>
     );
   }
 
   if (carId === 'cyber-electric') {
     return (
-      <div className="pointer-events-none flex h-[126px] w-[202px] shrink-0 flex-col justify-between rounded-2xl bg-slate-950/88 p-3 text-cyan-50 shadow-2xl ring-1 ring-cyan-400/65 sm:h-[136px] sm:w-[228px]">
+      <div className="flex flex-col items-end">
+        {renderShiftStrip()}
+        <div className="pointer-events-none flex h-[126px] w-[202px] shrink-0 flex-col justify-between rounded-2xl bg-slate-950/88 p-3 text-cyan-50 shadow-2xl ring-1 ring-cyan-400/65 sm:h-[136px] sm:w-[228px]">
         <div className="flex items-center justify-between">
           <div className="flex flex-col">
             <div className="flex items-baseline gap-1">
@@ -350,13 +404,16 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
             <div ref={boostBarRef} className="h-full w-0 bg-cyan-400" />
           </div>
         </div>
+        </div>
       </div>
     );
   }
 
   if (carId === 'apex-formula') {
     return (
-      <div className="pointer-events-none flex h-[126px] w-[206px] shrink-0 flex-col justify-between rounded-2xl bg-slate-950/92 p-3 text-white shadow-2xl ring-2 ring-rose-500/60 sm:h-[136px] sm:w-[232px]">
+      <div className="flex flex-col items-end">
+        {renderShiftStrip()}
+        <div className="pointer-events-none flex h-[126px] w-[206px] shrink-0 flex-col justify-between rounded-2xl bg-slate-950/92 p-3 text-white shadow-2xl ring-2 ring-rose-500/60 sm:h-[136px] sm:w-[232px]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-col">
             <div className="flex items-baseline gap-1">
@@ -387,13 +444,16 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
             <div ref={boostBarRef} className="h-full w-0 bg-rose-400" />
           </div>
         </div>
+        </div>
       </div>
     );
   }
 
   if (carId === 'starlight-gt') {
     return (
-      <div className="pointer-events-none flex h-[126px] w-[206px] shrink-0 flex-col justify-between rounded-2xl bg-indigo-950/92 p-3 text-purple-50 shadow-2xl ring-2 ring-purple-400/65 sm:h-[136px] sm:w-[232px]">
+      <div className="flex flex-col items-end">
+        {renderShiftStrip()}
+        <div className="pointer-events-none flex h-[126px] w-[206px] shrink-0 flex-col justify-between rounded-2xl bg-indigo-950/92 p-3 text-purple-50 shadow-2xl ring-2 ring-purple-400/65 sm:h-[136px] sm:w-[232px]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-col">
             <div className="flex items-baseline gap-1">
@@ -423,6 +483,7 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-purple-950 ring-1 ring-purple-400/40">
             <div ref={boostBarRef} className="h-full w-0 rounded-full bg-purple-400" />
           </div>
+        </div>
         </div>
       </div>
     );
@@ -456,35 +517,38 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
                     : { bg: 'bg-blue-950/92', ring: 'ring-yellow-300/75', mph: 'text-yellow-300', accent: 'text-sky-200', badge: 'APEX', bar: 'bg-yellow-300' };
 
     return (
-      <div className={`pointer-events-none flex h-[126px] w-[202px] shrink-0 flex-col justify-between rounded-2xl p-3 text-white shadow-2xl ring-2 sm:h-[136px] sm:w-[228px] ${theme.bg} ${theme.ring}`}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-col">
-            <div className="flex items-baseline gap-1">
-              <span ref={mphRef} className={`font-display tabular-nums text-4xl font-extrabold leading-none sm:text-[42px] ${theme.mph}`}>
-                0
+      <div className="flex flex-col items-end">
+        {renderShiftStrip()}
+        <div className={`pointer-events-none flex h-[126px] w-[202px] shrink-0 flex-col justify-between rounded-2xl p-3 text-white shadow-2xl ring-2 sm:h-[136px] sm:w-[228px] ${theme.bg} ${theme.ring}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-col">
+              <div className="flex items-baseline gap-1">
+                <span ref={mphRef} className={`font-display tabular-nums text-4xl font-extrabold leading-none sm:text-[42px] ${theme.mph}`}>
+                  0
+                </span>
+                <span className={`text-[10px] font-bold ${theme.accent}`}>MPH</span>
+              </div>
+              <div className="mt-1 flex items-center gap-2 text-[10px] font-bold text-slate-300">
+                <span>SLIP <span ref={driftRef} className="font-display tabular-nums text-white">0°</span></span>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-end gap-1">
+              <span ref={gearRef} className={`rounded-lg bg-white/10 px-2.5 py-1 font-display text-sm font-extrabold ring-1 ring-white/20 ${theme.mph}`}>
+                G1
               </span>
-              <span className={`text-[10px] font-bold ${theme.accent}`}>MPH</span>
-            </div>
-            <div className="mt-1 flex items-center gap-2 text-[10px] font-bold text-slate-300">
-              <span>SLIP <span ref={driftRef} className="font-display tabular-nums text-white">0°</span></span>
+              <span className={`text-[9px] font-bold tracking-wider ${theme.accent}`}>{theme.badge}</span>
             </div>
           </div>
 
-          <div className="flex flex-col items-end gap-1">
-            <span ref={gearRef} className={`rounded-lg bg-white/10 px-2.5 py-1 font-display text-sm font-extrabold ring-1 ring-white/20 ${theme.mph}`}>
-              G1
-            </span>
-            <span className={`text-[9px] font-bold tracking-wider ${theme.accent}`}>{theme.badge}</span>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between text-[10px] font-bold tracking-wider">
-            <span ref={statusRef} className={theme.accent}>DRIFT READY</span>
-            <span className={theme.mph}>{theme.badge}</span>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-black/40 ring-1 ring-white/15">
-            <div ref={boostBarRef} className={`h-full w-0 rounded-full ${theme.bar}`} />
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-[10px] font-bold tracking-wider">
+              <span ref={statusRef} className={theme.accent}>DRIFT READY</span>
+              <span className={theme.mph}>{theme.badge}</span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-black/40 ring-1 ring-white/15">
+              <div ref={boostBarRef} className={`h-full w-0 rounded-full ${theme.bar}`} />
+            </div>
           </div>
         </div>
       </div>
@@ -493,41 +557,44 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
 
   // Delivery Pickup: tough off-road digital cluster with live suspension tilt gauge!
   return (
-    <div className="pointer-events-none flex h-[126px] w-[202px] shrink-0 flex-col justify-between rounded-2xl bg-zinc-950/90 p-3 text-emerald-50 shadow-2xl ring-2 ring-emerald-500/50 sm:h-[136px] sm:w-[228px]">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-col">
-          <div className="flex items-baseline gap-1">
-            <span ref={mphRef} className="font-display tabular-nums text-4xl font-extrabold leading-none text-emerald-400 sm:text-[42px]">
-              0
+    <div className="flex flex-col items-end">
+      {renderShiftStrip()}
+      <div className="pointer-events-none flex h-[126px] w-[202px] shrink-0 flex-col justify-between rounded-2xl bg-zinc-950/90 p-3 text-emerald-50 shadow-2xl ring-2 ring-emerald-500/50 sm:h-[136px] sm:w-[228px]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-col">
+            <div className="flex items-baseline gap-1">
+              <span ref={mphRef} className="font-display tabular-nums text-4xl font-extrabold leading-none text-emerald-400 sm:text-[42px]">
+                0
+              </span>
+              <span className="text-[10px] font-bold text-amber-300">MPH</span>
+            </div>
+            <div className="mt-1 flex items-center gap-2 text-[10px] font-semibold text-zinc-300">
+              <span ref={gearRef} className="font-display font-bold text-amber-300">G1</span>
+              <span aria-hidden="true">·</span>
+              <span>Slip <span ref={driftRef} className="font-display tabular-nums text-white">0°</span></span>
+            </div>
+          </div>
+
+          {/* Off-road suspension tilt indicator */}
+          <div className="flex h-[62px] w-[62px] flex-col items-center justify-center rounded-xl bg-zinc-900 ring-1 ring-emerald-500/40">
+            <div className="relative flex h-8 w-12 items-center justify-center overflow-hidden">
+              <div className="absolute inset-x-0 h-[1px] bg-emerald-500/35" />
+              <div ref={tiltIconRef} className="h-3 w-8 rounded-sm border-2 border-emerald-400 bg-emerald-500/20" />
+            </div>
+            <span ref={tiltDegRef} className="font-display tabular-nums text-[10px] font-bold text-emerald-300 leading-none">
+              0°
             </span>
-            <span className="text-[10px] font-bold text-amber-300">MPH</span>
-          </div>
-          <div className="mt-1 flex items-center gap-2 text-[10px] font-semibold text-zinc-300">
-            <span ref={gearRef} className="font-display font-bold text-amber-300">G1</span>
-            <span aria-hidden="true">·</span>
-            <span>Slip <span ref={driftRef} className="font-display tabular-nums text-white">0°</span></span>
           </div>
         </div>
 
-        {/* Off-road suspension tilt indicator */}
-        <div className="flex h-[62px] w-[62px] flex-col items-center justify-center rounded-xl bg-zinc-900 ring-1 ring-emerald-500/40">
-          <div className="relative flex h-8 w-12 items-center justify-center overflow-hidden">
-            <div className="absolute inset-x-0 h-[1px] bg-emerald-500/35" />
-            <div ref={tiltIconRef} className="h-3 w-8 rounded-sm border-2 border-emerald-400 bg-emerald-500/20" />
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between text-[10px] font-bold tracking-wider">
+            <span ref={statusRef} className="text-emerald-300">DRIFT READY</span>
+            <span className="text-amber-400">4×4</span>
           </div>
-          <span ref={tiltDegRef} className="font-display tabular-nums text-[10px] font-bold text-emerald-300 leading-none">
-            0°
-          </span>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between text-[10px] font-bold tracking-wider">
-          <span ref={statusRef} className="text-emerald-300">DRIFT READY</span>
-          <span className="text-amber-400">4×4</span>
-        </div>
-        <div className="h-2 w-full overflow-hidden rounded-sm bg-zinc-800">
-          <div ref={boostBarRef} className="h-full w-0 bg-emerald-400" />
+          <div className="h-2 w-full overflow-hidden rounded-sm bg-zinc-800">
+            <div ref={boostBarRef} className="h-full w-0 bg-emerald-400" />
+          </div>
         </div>
       </div>
     </div>

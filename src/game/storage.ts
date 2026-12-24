@@ -91,8 +91,8 @@ function sanitizeControlItem(raw: unknown, fallback: ControlItemLayout): Control
   if (!raw || typeof raw !== 'object') return { ...fallback };
   const c = raw as Record<string, unknown>;
   return {
-    offsetX: clampNum(c.offsetX, -320, 320, fallback.offsetX),
-    offsetY: clampNum(c.offsetY, -260, 200, fallback.offsetY),
+    offsetX: clampNum(c.offsetX, -1600, 1600, fallback.offsetX),
+    offsetY: clampNum(c.offsetY, -1200, 1200, fallback.offsetY),
     scale: clampNum(c.scale, 0.65, 1.55, fallback.scale),
   };
 }

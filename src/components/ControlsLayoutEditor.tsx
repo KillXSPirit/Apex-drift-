@@ -19,42 +19,83 @@ export const ControlsLayoutEditor: React.FC<ControlsLayoutEditorProps> = ({
 }) => {
   const dragRef = useRef<{
     target: DragTarget | null;
+    pointerId: number | null;
     startX: number;
     startY: number;
     origX: number;
     origY: number;
-  }>({ target: null, startX: 0, startY: 0, origX: 0, origY: 0 });
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+  }>({
+    target: null,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+    minX: -900,
+    maxX: 900,
+    minY: -900,
+    maxY: 400,
+  });
 
   const startDrag = (target: DragTarget) => (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
+    if (dragRef.current.target !== null) return;
     const cur = layout[target];
+    const rect = e.currentTarget.getBoundingClientRect();
+    const restLeft = rect.left - cur.offsetX;
+    const restRight = rect.right - cur.offsetX;
+    const restTop = rect.top - cur.offsetY;
+    const restBottom = rect.bottom - cur.offsetY;
+    const pad = 6;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     dragRef.current = {
       target,
+      pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       origX: cur.offsetX,
       origY: cur.offsetY,
+      minX: Math.round(pad - restLeft),
+      maxX: Math.round(vw - pad - restRight),
+      minY: Math.round(pad - restTop),
+      maxY: Math.round(vh - pad - restBottom),
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unavailable
+    }
   };
 
   const onDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
-    if (!d.target) return;
+    if (!d.target || (d.pointerId !== null && e.pointerId !== d.pointerId)) return;
     e.preventDefault();
     const dx = Math.round(e.clientX - d.startX);
     const dy = Math.round(e.clientY - d.startY);
-    const nextX = Math.max(-320, Math.min(320, d.origX + dx));
-    const nextY = Math.max(-280, Math.min(180, d.origY + dy));
+    const lowX = Math.min(d.minX, d.maxX);
+    const highX = Math.max(d.minX, d.maxX);
+    const lowY = Math.min(d.minY, d.maxY);
+    const highY = Math.max(d.minY, d.maxY);
+    const nextX = Math.max(lowX, Math.min(highX, d.origX + dx));
+    const nextY = Math.max(lowY, Math.min(highY, d.origY + dy));
     onChange({
       ...layout,
       [d.target]: { ...layout[d.target], offsetX: nextX, offsetY: nextY },
     });
   };
 
-  const endDrag = () => {
-    dragRef.current.target = null;
+  const endDrag = (e?: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (e && d.pointerId !== null && e.pointerId !== d.pointerId) return;
+    d.target = null;
+    d.pointerId = null;
   };
 
   const setScale = (target: DragTarget, scale: number) => {
@@ -65,7 +106,12 @@ export const ControlsLayoutEditor: React.FC<ControlsLayoutEditorProps> = ({
   };
 
   return (
-    <div className="safe-top safe-bottom safe-x pointer-events-auto fixed inset-0 z-50 flex flex-col justify-between bg-slate-950/82 py-3 text-white">
+    <div
+      onPointerMove={onDragMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      className="safe-top safe-bottom safe-x pointer-events-auto fixed inset-0 z-50 flex flex-col justify-between bg-slate-950/82 py-3 text-white touch-none"
+    >
       {/* Top Compact Toolbar + 2×2 Size Sliders */}
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-2.5 rounded-2xl bg-slate-900/95 p-3 shadow-2xl ring-1 ring-white/20 sm:p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -132,7 +132,13 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
                                 ? '#f59e0b'
                                 : carId === 'celestial-apex'
                                   ? '#fde047'
-                                  : '#fbbf24';
+                                  : carId === 'nebula-phantom'
+                                    ? '#e879f9'
+                                    : carId === 'chrono-hyperion'
+                                      ? '#2dd4bf'
+                                      : carId === 'omega-sovereign'
+                                        ? '#fde047'
+                                        : '#fbbf24';
         if (barCol !== c.barColor) {
           c.barColor = barCol;
           boostBarRef.current.style.backgroundColor = barCol;
@@ -415,7 +421,10 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
     carId === 'magma-buggy' ||
     carId === 'aurora-valkyrie' ||
     carId === 'solaris-ronin' ||
-    carId === 'celestial-apex'
+    carId === 'celestial-apex' ||
+    carId === 'nebula-phantom' ||
+    carId === 'chrono-hyperion' ||
+    carId === 'omega-sovereign'
   ) {
     const theme =
       carId === 'phantom-drift'
@@ -426,7 +435,13 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
             ? { bg: 'bg-slate-950/90', ring: 'ring-sky-300/65', mph: 'text-sky-300', accent: 'text-cyan-200', badge: 'LMP', bar: 'bg-sky-400' }
             : carId === 'solaris-ronin'
               ? { bg: 'bg-rose-950/90', ring: 'ring-amber-400/65', mph: 'text-amber-300', accent: 'text-yellow-200', badge: 'RONIN', bar: 'bg-amber-400' }
-              : { bg: 'bg-blue-950/92', ring: 'ring-yellow-300/75', mph: 'text-yellow-300', accent: 'text-sky-200', badge: 'APEX', bar: 'bg-yellow-300' };
+              : carId === 'nebula-phantom'
+                ? { bg: 'bg-fuchsia-950/92', ring: 'ring-fuchsia-400/75', mph: 'text-fuchsia-300', accent: 'text-pink-200', badge: 'NEBULA', bar: 'bg-fuchsia-400' }
+                : carId === 'chrono-hyperion'
+                  ? { bg: 'bg-slate-950/94', ring: 'ring-teal-300/75', mph: 'text-teal-300', accent: 'text-amber-200', badge: 'CHRONO', bar: 'bg-teal-400' }
+                  : carId === 'omega-sovereign'
+                    ? { bg: 'bg-slate-950/94', ring: 'ring-yellow-300/85', mph: 'text-yellow-300', accent: 'text-rose-200', badge: 'OMEGA', bar: 'bg-yellow-300' }
+                    : { bg: 'bg-blue-950/92', ring: 'ring-yellow-300/75', mph: 'text-yellow-300', accent: 'text-sky-200', badge: 'APEX', bar: 'bg-yellow-300' };
 
     return (
       <div className={`pointer-events-none flex h-[126px] w-[202px] shrink-0 flex-col justify-between rounded-2xl p-3 text-white shadow-2xl ring-2 sm:h-[136px] sm:w-[228px] ${theme.bg} ${theme.ring}`}>

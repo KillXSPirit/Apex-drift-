@@ -26,8 +26,11 @@ Go to **Settings → Titles** inside the game and type any of these:
 
 ## Features
 
-- **11 Cars** with custom steering wheels, custom MPH dashboards, level unlocks, and balanced abilities
-- **New Track Every Level** across 6 worlds and 6 track layouts
-- **Trick & Glitch Book** with live animated previews
+- **14 Cars** with custom steering wheels, custom MPH dashboards, level unlocks, and unique abilities
+- **Daily Shop & Gacha Crates** with 5 rarities (`Common`, `Turbo`, `Plasma`, `Mythic`, `Celestial`), 64 accessories & auras, and 20 win effects
+- **Controls Layout Editor** in **Settings → Controls** to drag, move, and resize your steering wheel, ability button, and dashboard
+- **Title-Exclusive Auras** automatically unlocked & equipped when redeeming title codes
+- **New Track Every Level** across 6 vibrant worlds with sky portal arches and smarter AI rivals
+- **Trick & Glitch Book** with **5 Tricks & 7 Glitches** and live animated previews
 - **60 / 120 FPS**, **Smooth / HD / Ultra / 4K** presets, live FPS counter, and steering assist settings
 - **Full Offline App** support once added to your Home Screen

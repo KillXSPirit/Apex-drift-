@@ -1,3 +1,5 @@
+import type { EquippedCosmetics } from './cosmetics';
+
 export type GamePhase = 'title' | 'garage' | 'racing' | 'victory' | 'wipeout';
 
 export type WorldId = 'sky-circuit' | 'sunset-canyon';
@@ -13,7 +15,10 @@ export type CarId =
   | 'magma-buggy'
   | 'aurora-valkyrie'
   | 'solaris-ronin'
-  | 'celestial-apex';
+  | 'celestial-apex'
+  | 'nebula-phantom'
+  | 'chrono-hyperion'
+  | 'omega-sovereign';
 
 export type AssistLevel = 'low' | 'medium' | 'high';
 export type SteerSensitivity = 'relaxed' | 'normal' | 'sharp';
@@ -176,6 +181,24 @@ export const DEFAULT_DRIVING_SETTINGS: DrivingSettings = {
   edgeGuard: true,
   sensitivity: 'normal',
   autoCenter: 'smooth',
+};
+
+export interface ControlItemLayout {
+  offsetX: number;
+  offsetY: number;
+  scale: number;
+}
+
+export interface ControlLayoutSettings {
+  wheel: ControlItemLayout;
+  ability: ControlItemLayout;
+  dash: ControlItemLayout;
+}
+
+export const DEFAULT_CONTROL_LAYOUT: ControlLayoutSettings = {
+  wheel: { offsetX: 0, offsetY: 0, scale: 1 },
+  ability: { offsetX: 0, offsetY: 0, scale: 1 },
+  dash: { offsetX: 0, offsetY: 0, scale: 1 },
 };
 
 export interface CarAbilitySpec {
@@ -621,6 +644,10 @@ export interface SaveData {
   bestTime: number | null;
   graphics: GraphicsSettings;
   driving: DrivingSettings;
+  controlLayout: ControlLayoutSettings;
+  ownedAccessoryIds: string[];
+  ownedWinEffectIds: string[];
+  equippedCosmetics: EquippedCosmetics;
 }
 
 export interface TakedownPopup {
@@ -698,6 +725,10 @@ export interface HudSnapshot {
   musicOn: boolean;
   graphics: GraphicsSettings;
   driving: DrivingSettings;
+  controlLayout: ControlLayoutSettings;
+  ownedAccessoryIds: string[];
+  ownedWinEffectIds: string[];
+  equippedCosmetics: EquippedCosmetics;
   renderWidth: number;
   renderHeight: number;
   renderScalePct: number;
@@ -991,6 +1022,81 @@ export const CAR_CATALOG: ReadonlyArray<CarSpec> = [
       colorHex: '#fde047',
     },
   },
+  {
+    id: 'nebula-phantom',
+    name: 'Nebula Phantom',
+    tagline: 'Twin-wing cosmic hyper-wedge with magenta plasma fins',
+    price: 11000,
+    unlockLevel: 14,
+    bodyColor: 0x5b21b6,
+    stripeColor: 0xf472b6,
+    accentHex: '#e879f9',
+    topSpeedMultiplier: 1.48,
+    accelMultiplier: 1.49,
+    driftAssist: 0.93,
+    boostPower: 1.46,
+    maxMphDisplay: 292,
+    stats: { speed: 100, drift: 99, boost: 100 },
+    ability: {
+      id: 'warp-surge',
+      name: 'Warp Surge',
+      shortLabel: 'WARP',
+      description: 'Phases forward +24m with ghost immunity and a plasma surge.',
+      cooldownSec: 12,
+      durationSec: 1.0,
+      colorHex: '#e879f9',
+    },
+  },
+  {
+    id: 'chrono-hyperion',
+    name: 'Chrono Hyperion',
+    tagline: 'Obsidian-turquoise finned hypercar with rose-gold core',
+    price: 13500,
+    unlockLevel: 16,
+    bodyColor: 0x0f172a,
+    stripeColor: 0x2dd4bf,
+    accentHex: '#2dd4bf',
+    topSpeedMultiplier: 1.5,
+    accelMultiplier: 1.52,
+    driftAssist: 0.94,
+    boostPower: 1.49,
+    maxMphDisplay: 304,
+    stats: { speed: 100, drift: 100, boost: 100 },
+    ability: {
+      id: 'time-slip',
+      name: 'Time Slip',
+      shortLabel: 'CHRONO',
+      description: 'Slows nearby rivals briefly & charges +45% drift boost.',
+      cooldownSec: 13,
+      durationSec: 2.2,
+      colorHex: '#2dd4bf',
+    },
+  },
+  {
+    id: 'omega-sovereign',
+    name: 'Omega Sovereign',
+    tagline: 'White, crimson & gold flagship crowned with dual halo rings',
+    price: 16500,
+    unlockLevel: 18,
+    bodyColor: 0xf8fafc,
+    stripeColor: 0xfde047,
+    accentHex: '#fde047',
+    topSpeedMultiplier: 1.54,
+    accelMultiplier: 1.55,
+    driftAssist: 0.95,
+    boostPower: 1.52,
+    maxMphDisplay: 318,
+    stats: { speed: 100, drift: 100, boost: 100 },
+    ability: {
+      id: 'apex-nova',
+      name: 'Apex Nova',
+      shortLabel: 'NOVA',
+      description: 'Golden shockwave blasts rivals, pulls coins & surges speed.',
+      cooldownSec: 13,
+      durationSec: 1.6,
+      colorHex: '#fde047',
+    },
+  },
 ];
 
 export const RIVAL_COLORS: ReadonlyArray<{ name: string; hex: number; stripe: number }> = [
@@ -1018,11 +1124,14 @@ export type GuideDemoId =
   | 'tornado-720'
   | 'barrel-roll'
   | 'drift-combo'
+  | 'apex-perfect'
   | 'hyper-snap'
   | 'curb-launch'
   | 'sky-fling'
   | 'phase-blink'
-  | 'mega-hop';
+  | 'mega-hop'
+  | 'slip-cancel'
+  | 'ghost-vault';
 
 export interface GuideEntry {
   id: GuideDemoId;
@@ -1171,5 +1280,50 @@ export const GUIDE_ENTRIES: ReadonlyArray<GuideEntry> = [
       'Your suspension rebounds you straight back into the sky!',
     ],
     proTip: 'Chain hops down a straightaway to stack tricks & grab air coins.',
+  },
+  {
+    id: 'apex-perfect',
+    category: 'trick',
+    name: 'Apex Perfect',
+    reward: '+35 Coins & Instant Charge',
+    difficulty: 'Medium',
+    accent: '#34d399',
+    summary: 'Thread a high-speed drift right past a glowing hairpin apex beacon.',
+    steps: [
+      'Enter any sharp banked corner with a glowing apex pylon.',
+      'Drift closely along the inner curb at full speed.',
+      'Clip the corner apex smoothly to trigger a mint shockwave burst!',
+    ],
+    proTip: 'Chaining Apex Perfects gives nonstop drift boosts through S-bends.',
+  },
+  {
+    id: 'slip-cancel',
+    category: 'glitch',
+    name: 'Slip-Cancel',
+    reward: 'Micro Turbo Burst +25',
+    difficulty: 'Medium',
+    accent: '#38bdf8',
+    summary: 'Snap out of a half-charged drift into an immediate mini turbo kick.',
+    steps: [
+      'Hold a drift until the boost bar passes 50% (before full glow).',
+      'Quickly flick to the opposite side and immediately center.',
+      'Your tires snap straight with an electric cyan burst!',
+    ],
+    proTip: 'Perfect for short chicanes where full drifts take too long.',
+  },
+  {
+    id: 'ghost-vault',
+    category: 'glitch',
+    name: 'Ghost Vault',
+    reward: 'Air Phase Leap +30',
+    difficulty: 'Pro',
+    accent: '#e879f9',
+    summary: 'Trigger a holographic forward teleport right at the apex of a jump.',
+    steps: [
+      'Launch off any jump ramp or Curb-Launch while boosting.',
+      'Quickly double-flick Left → Right while near the top of your jump.',
+      'Phase cleanly ahead +26m through mid-air traffic!',
+    ],
+    proTip: 'Stack Ghost Vault after a Sky Fling for massive distance skips.',
   },
 ];

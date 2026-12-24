@@ -1016,6 +1016,54 @@ export function createSkyTrack(
   group.add(motes);
   disposables.push(moteGeo, moteMat);
 
+  // --- GLOWING FLOATING SKY PORTAL RINGS (instanced: 1 draw call!) ---
+  const portalGeo = new THREE.TorusGeometry(trackHalfWidth * 1.18, 0.28, 5, 22, Math.PI * 1.18);
+  const portalMat = new THREE.MeshBasicMaterial({
+    color: theme.gateColor,
+    transparent: true,
+    opacity: 0.42,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  disposables.push(portalGeo, portalMat);
+  const portalMats: THREE.Matrix4[] = [];
+  for (let i = 14; i < SAMPLE_COUNT; i += 28) {
+    const sm = samples[i];
+    const pLeft = sm.right.clone().negate();
+    const pBasis = new THREE.Matrix4().makeBasis(pLeft, sm.normal, sm.tangent);
+    dummy.position.copy(sm.pos).addScaledVector(sm.normal, 1.5);
+    dummy.quaternion.setFromRotationMatrix(pBasis);
+    dummy.rotateZ(-0.09 * Math.PI);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    portalMats.push(dummy.matrix.clone());
+  }
+  addInst(portalGeo, portalMat, portalMats);
+
+  // --- GLOWING ROAD-EDGE CHEVRON PYLONS (instanced: 1 draw call!) ---
+  const spireGeo = new THREE.OctahedronGeometry(0.45, 0);
+  const spireMat = new THREE.MeshBasicMaterial({
+    color: theme.beaconColor,
+    transparent: true,
+    opacity: 0.78,
+  });
+  disposables.push(spireGeo, spireMat);
+  const spireMats: THREE.Matrix4[] = [];
+  for (let i = 0; i < SAMPLE_COUNT; i += 10) {
+    const sm = samples[i];
+    for (const side of [-1, 1]) {
+      dummy.position
+        .copy(sm.pos)
+        .addScaledVector(sm.right, side * (sm.halfWidth + 2.4))
+        .addScaledVector(sm.normal, 5.2 + ((i / 10) % 2) * 1.4);
+      dummy.rotation.set(0, i * 0.25, 0);
+      dummy.scale.set(0.75, 1.65, 0.75);
+      dummy.updateMatrix();
+      spireMats.push(dummy.matrix.clone());
+    }
+  }
+  addInst(spireGeo, spireMat, spireMats);
+
   const updateAtmosphere = (_dt: number, elapsedClock: number) => {
     cloudLayerA.position.x = Math.sin(elapsedClock * 0.14) * 32;
     cloudLayerB.position.x = Math.cos(elapsedClock * 0.11) * 40;

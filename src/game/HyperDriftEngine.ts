@@ -1,6 +1,20 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CarVisual, createLowPolyCar } from './car';
+import {
+  ACCESSORY_CRATE_COST,
+  AccessorySlot,
+  AccessorySpec,
+  DailyShopItem,
+  getAccessorySpec,
+  getTitleExclusiveAccessories,
+  getWinEffectSpec,
+  RARITY_META,
+  rollAccessoryCrate,
+  rollWinEffectCrate,
+  WIN_EFFECT_CRATE_COST,
+  WinEffectSpec,
+} from './cosmetics';
 import { EffectsPool } from './effects';
 import { SoundEngine } from './sound';
 import { loadSaveData, persistSaveData } from './storage';
@@ -10,6 +24,8 @@ import {
   BOOST_DURATION,
   CarId,
   CarSpec,
+  ControlLayoutSettings,
+  DEFAULT_CONTROL_LAYOUT,
   DRIFT_CHARGE_TIME,
   DrivingSettings,
   EngineCallbacks,
@@ -167,11 +183,17 @@ export class HyperDriftEngine {
   private barrelRollProgress = 0;
   private barrelRollCooldown = 0;
   private barrelRollDir = 1;
+  private apexPerfectCooldown = 0;
+  private slipCancelCooldown = 0;
+  private ghostVaultCooldown = 0;
+  private airVaultLastDir = 0;
+  private airVaultTimer = 0;
 
-  // Balanced active car ability state (all 11 cars)
+  // Balanced active car ability state (all 14 cars)
   private abilityCooldownTimer = 0;
   private abilityActiveTimer = 0;
   private activeAbilityId = '';
+  private timeSlipTimer = 0;
   private shadowFrameToggle = 0;
   private pendingMapRebuild = false;
   private abilityColorHexCache = new Map<string, number>();
@@ -370,6 +392,7 @@ export class HyperDriftEngine {
 
     const spec = getCarSpec(this.garageCarId);
     const v = createLowPolyCar(spec.bodyColor, spec.stripeColor, this.textures.contactShadow, spec.id);
+    v.applyCosmetics(this.save.equippedCosmetics);
     v.root.position.set(0, 0.02, 0);
     v.root.scale.setScalar(1.38);
     v.shadowMesh.position.set(0, 0.04, 0);
@@ -388,6 +411,7 @@ export class HyperDriftEngine {
       this.textures.contactShadow,
       equippedSpec.id,
     );
+    playerVisual.applyCosmetics(this.save.equippedCosmetics);
     this.scene.add(playerVisual.root);
     this.scene.add(playerVisual.shadowMesh);
 
@@ -501,6 +525,7 @@ export class HyperDriftEngine {
     this.player.visual.dispose();
 
     const nv = createLowPolyCar(spec.bodyColor, spec.stripeColor, this.textures.contactShadow, spec.id);
+    nv.applyCosmetics(this.save.equippedCosmetics);
     this.scene.add(nv.root);
     this.scene.add(nv.shadowMesh);
     this.player.visual = nv;
@@ -604,6 +629,32 @@ export class HyperDriftEngine {
     }
   }
 
+  private grantTitleCosmetics(titleId: PlayerTitleId, autoEquip: boolean): string[] {
+    const exclusives = getTitleExclusiveAccessories(titleId);
+    if (exclusives.length === 0) return [];
+    const owned = new Set<string>(this.save.ownedAccessoryIds);
+    const equipped = { ...this.save.equippedCosmetics };
+    const names: string[] = [];
+    for (const acc of exclusives) {
+      owned.add(acc.id);
+      if (autoEquip && (acc.slot === 'roof' || acc.slot === 'rear' || acc.slot === 'aura' || acc.slot === 'underglow')) {
+        equipped[acc.slot] = acc.id;
+      }
+      names.push(acc.name);
+    }
+    this.save.ownedAccessoryIds = Array.from(owned);
+    if (autoEquip) {
+      this.save.equippedCosmetics = equipped;
+      this.syncEquippedCosmeticsToVisuals();
+    }
+    return names;
+  }
+
+  private syncEquippedCosmeticsToVisuals(): void {
+    this.player?.visual.applyCosmetics(this.save.equippedCosmetics);
+    this.garagePreviewCar?.applyCosmetics(this.save.equippedCosmetics);
+  }
+
   public redeemTitleCode(rawCode: string): { ok: boolean; title?: PlayerTitleSpec; message: string } {
     this.sound.unlock();
     const match = findTitleByCode(rawCode);
@@ -616,15 +667,17 @@ export class HyperDriftEngine {
       this.save.unlockedTitleIds = [...this.save.unlockedTitleIds, match.id];
     }
     this.save.equippedTitleId = match.id;
+    const unlockedNames = this.grantTitleCosmetics(match.id, true);
     persistSaveData(this.save);
     this.sound.playPurchase();
     this.emitHud();
+    const bonusText = unlockedNames.length > 0 ? ` + ${unlockedNames.join(' & ')} equipped!` : '';
     return {
       ok: true,
       title: match,
       message: alreadyUnlocked
-        ? `${match.label} title equipped!`
-        : `Unlocked & equipped ${match.label}!`,
+        ? `${match.label} title equipped${bonusText}`
+        : `Unlocked ${match.label}${bonusText}`,
     };
   }
 
@@ -632,9 +685,158 @@ export class HyperDriftEngine {
     this.sound.unlock();
     if (!this.save.unlockedTitleIds.includes(id)) return;
     this.save.equippedTitleId = id;
+    this.grantTitleCosmetics(id, true);
     persistSaveData(this.save);
     this.sound.playClick(1.18);
     this.emitHud();
+  }
+
+  // --- CONTROLS LAYOUT & SHOP / GACHA API ---
+
+  public setControlLayout(layout: ControlLayoutSettings): void {
+    this.save.controlLayout = {
+      wheel: { ...layout.wheel },
+      ability: { ...layout.ability },
+      dash: { ...layout.dash },
+    };
+    this.markSaveDirty();
+    this.emitHud();
+  }
+
+  public resetControlLayout(): void {
+    this.sound.unlock();
+    this.sound.playClick(1.0);
+    this.save.controlLayout = {
+      wheel: { ...DEFAULT_CONTROL_LAYOUT.wheel },
+      ability: { ...DEFAULT_CONTROL_LAYOUT.ability },
+      dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
+    };
+    persistSaveData(this.save);
+    this.emitHud();
+  }
+
+  public buyDailyShopItem(item: DailyShopItem): { ok: boolean; message: string } {
+    this.sound.unlock();
+    if (item.kind === 'accessory') {
+      if (this.save.ownedAccessoryIds.includes(item.id)) {
+        return { ok: false, message: 'Already owned!' };
+      }
+      if (this.save.coins < item.price) {
+        this.sound.playImpact(0.32);
+        return { ok: false, message: 'Need more coins!' };
+      }
+      this.save.coins -= item.price;
+      this.save.ownedAccessoryIds = [...this.save.ownedAccessoryIds, item.id];
+      const spec = getAccessorySpec(item.id);
+      if (spec) {
+        this.save.equippedCosmetics = { ...this.save.equippedCosmetics, [spec.slot]: spec.id };
+        this.syncEquippedCosmeticsToVisuals();
+      }
+      persistSaveData(this.save);
+      this.sound.playPurchase();
+      this.emitHud();
+      return { ok: true, message: `Bought & equipped ${item.name}!` };
+    }
+    if (this.save.ownedWinEffectIds.includes(item.id)) {
+      return { ok: false, message: 'Already owned!' };
+    }
+    if (this.save.coins < item.price) {
+      this.sound.playImpact(0.32);
+      return { ok: false, message: 'Need more coins!' };
+    }
+    this.save.coins -= item.price;
+    this.save.ownedWinEffectIds = [...this.save.ownedWinEffectIds, item.id];
+    this.save.equippedCosmetics = { ...this.save.equippedCosmetics, winEffect: item.id };
+    persistSaveData(this.save);
+    this.sound.playPurchase();
+    this.previewWinEffect(item.id);
+    this.emitHud();
+    return { ok: true, message: `Bought & equipped ${item.name}!` };
+  }
+
+  public openAccessoryCrate(): { ok: boolean; item?: AccessorySpec; duplicateRefund?: number; message: string } {
+    this.sound.unlock();
+    if (this.save.coins < ACCESSORY_CRATE_COST) {
+      this.sound.playImpact(0.3);
+      return { ok: false, message: `Need ${ACCESSORY_CRATE_COST} coins` };
+    }
+    this.save.coins -= ACCESSORY_CRATE_COST;
+    const item = rollAccessoryCrate();
+    const isDup = this.save.ownedAccessoryIds.includes(item.id);
+    let duplicateRefund = 0;
+    if (isDup) {
+      duplicateRefund = RARITY_META[item.rarity].duplicateRefund;
+      this.save.coins += duplicateRefund;
+    } else {
+      this.save.ownedAccessoryIds = [...this.save.ownedAccessoryIds, item.id];
+      this.save.equippedCosmetics = { ...this.save.equippedCosmetics, [item.slot]: item.id };
+      this.syncEquippedCosmeticsToVisuals();
+    }
+    persistSaveData(this.save);
+    this.sound.playPurchase();
+    this.emitHud();
+    return {
+      ok: true,
+      item,
+      duplicateRefund,
+      message: isDup ? `Duplicate! +${duplicateRefund} coins refunded` : `Unlocked ${item.name}!`,
+    };
+  }
+
+  public openWinEffectCrate(): { ok: boolean; item?: WinEffectSpec; duplicateRefund?: number; message: string } {
+    this.sound.unlock();
+    if (this.save.coins < WIN_EFFECT_CRATE_COST) {
+      this.sound.playImpact(0.3);
+      return { ok: false, message: `Need ${WIN_EFFECT_CRATE_COST} coins` };
+    }
+    this.save.coins -= WIN_EFFECT_CRATE_COST;
+    const item = rollWinEffectCrate();
+    const isDup = this.save.ownedWinEffectIds.includes(item.id);
+    let duplicateRefund = 0;
+    if (isDup) {
+      duplicateRefund = RARITY_META[item.rarity].duplicateRefund;
+      this.save.coins += duplicateRefund;
+    } else {
+      this.save.ownedWinEffectIds = [...this.save.ownedWinEffectIds, item.id];
+      this.save.equippedCosmetics = { ...this.save.equippedCosmetics, winEffect: item.id };
+    }
+    persistSaveData(this.save);
+    this.sound.playPurchase();
+    this.previewWinEffect(item.id);
+    this.emitHud();
+    return {
+      ok: true,
+      item,
+      duplicateRefund,
+      message: isDup ? `Duplicate! +${duplicateRefund} coins refunded` : `Unlocked ${item.name}!`,
+    };
+  }
+
+  public equipAccessory(slot: AccessorySlot, id: string | null): void {
+    this.sound.unlock();
+    if (id !== null && !this.save.ownedAccessoryIds.includes(id)) return;
+    this.save.equippedCosmetics = { ...this.save.equippedCosmetics, [slot]: id };
+    this.syncEquippedCosmeticsToVisuals();
+    persistSaveData(this.save);
+    this.sound.playClick(1.14);
+    this.emitHud();
+  }
+
+  public equipWinEffect(id: string): void {
+    this.sound.unlock();
+    if (!this.save.ownedWinEffectIds.includes(id)) return;
+    this.save.equippedCosmetics = { ...this.save.equippedCosmetics, winEffect: id };
+    persistSaveData(this.save);
+    this.previewWinEffect(id);
+    this.sound.playClick(1.14);
+    this.emitHud();
+  }
+
+  public previewWinEffect(id: string): void {
+    const spec = getWinEffectSpec(id);
+    if (!spec) return;
+    const target = this.phase === 'garage' ? this.garageOrigin : this.player.visual.root.position;
+    this.effects.spawnWinEffect(target.x, target.y + 0.5, target.z, spec);
   }
 
   public rollNewMap(): void {
@@ -729,6 +931,12 @@ export class HyperDriftEngine {
     this.barrelRollActive = false;
     this.barrelRollProgress = 0;
     this.barrelRollCooldown = 0;
+    this.apexPerfectCooldown = 0;
+    this.slipCancelCooldown = 0;
+    this.ghostVaultCooldown = 0;
+    this.airVaultLastDir = 0;
+    this.airVaultTimer = 0;
+    this.timeSlipTimer = 0;
     this.abilityCooldownTimer = 0;
     this.abilityActiveTimer = 0;
     this.activeAbilityId = '';
@@ -909,6 +1117,37 @@ export class HyperDriftEngine {
       this.sound.playMegaHop();
     } else if (ab.id === 'magnet-pull') {
       this.sound.playAbility(1.28);
+    } else if (ab.id === 'warp-surge') {
+      this.phaseBlinkTimer = Math.max(this.phaseBlinkTimer, 1.0);
+      p.visual.setGhostMode(true);
+      p.totalS += 24;
+      p.boostTimer = Math.max(p.boostTimer, 1.0);
+      this.effects.spawnRing(px, py, pz, colorNum, 8.2);
+      this.sound.playPhaseBlink();
+    } else if (ab.id === 'time-slip') {
+      this.timeSlipTimer = 2.6;
+      p.driftCharge = Math.min(1, p.driftCharge + 0.45);
+      if (p.driftCharge >= 1) p.driftCharged = true;
+      this.effects.spawnRing(px, py, pz, colorNum, 10.5);
+      this.sound.playAbility(0.78);
+    } else if (ab.id === 'apex-nova') {
+      for (const r of this.cars) {
+        if (r.isPlayer || r.falling || r.takenDown) continue;
+        let ds = r.totalS - p.totalS;
+        const halfLen = this.track.totalLength * 0.5;
+        if (ds > halfLen) ds -= this.track.totalLength;
+        if (ds < -halfLen) ds += this.track.totalLength;
+        const dl = r.lateral - p.lateral;
+        if (Math.hypot(ds, dl) < 16) {
+          r.velLat += (dl >= 0 ? 1 : -1) * 26;
+          r.knockedByPlayerTimer = 2.5;
+        }
+      }
+      p.boostTimer = Math.max(p.boostTimer, 1.6);
+      p.hyperSnapTimer = Math.max(p.hyperSnapTimer, 0.85);
+      this.effects.spawnRing(px, py, pz, 0xfde047, 11.2);
+      this.effects.spawnRing(px, py + 0.8, pz, 0xf43f5e, 8.2);
+      this.sound.playHyperSnap();
     }
 
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
@@ -1269,6 +1508,7 @@ export class HyperDriftEngine {
       this.garageVelRotY = THREE.MathUtils.damp(this.garageVelRotY, 0, 4.2, dt);
     }
     this.garageTurntable.rotation.y = this.garageRotY;
+    this.garagePreviewCar?.updateCosmetics(dt, this.elapsedClock);
 
     // Frame garage car cleanly in upper-middle viewport above the bottom shop sheet
     const isPortrait = this.camera.aspect < 1;
@@ -1340,8 +1580,10 @@ export class HyperDriftEngine {
     const px = this.player.visual.root.position.x;
     const py = this.player.visual.root.position.y;
     const pz = this.player.visual.root.position.z;
-    const magnetOn = this.abilityActiveTimer > 0 && this.activeAbilityId === 'magnet-pull';
-    const pickupSq = magnetOn ? 110.25 : 14.5;
+    const magnetOn =
+      this.abilityActiveTimer > 0 &&
+      (this.activeAbilityId === 'magnet-pull' || this.activeAbilityId === 'apex-nova');
+    const pickupSq = magnetOn ? 256 : 14.5;
 
     for (const c of this.track.coins) {
       if (c.collected) continue;
@@ -1373,6 +1615,11 @@ export class HyperDriftEngine {
       if (this.phaseBlinkCooldown > 0) this.phaseBlinkCooldown = Math.max(0, this.phaseBlinkCooldown - dt);
       if (this.lastGroundFlickTimer > 0) this.lastGroundFlickTimer = Math.max(0, this.lastGroundFlickTimer - dt);
       if (this.barrelRollCooldown > 0) this.barrelRollCooldown = Math.max(0, this.barrelRollCooldown - dt);
+      if (this.apexPerfectCooldown > 0) this.apexPerfectCooldown = Math.max(0, this.apexPerfectCooldown - dt);
+      if (this.slipCancelCooldown > 0) this.slipCancelCooldown = Math.max(0, this.slipCancelCooldown - dt);
+      if (this.ghostVaultCooldown > 0) this.ghostVaultCooldown = Math.max(0, this.ghostVaultCooldown - dt);
+      if (this.airVaultTimer > 0) this.airVaultTimer = Math.max(0, this.airVaultTimer - dt);
+      if (this.timeSlipTimer > 0) this.timeSlipTimer = Math.max(0, this.timeSlipTimer - dt);
       if (this.abilityCooldownTimer > 0) this.abilityCooldownTimer = Math.max(0, this.abilityCooldownTimer - dt);
       if (this.abilityActiveTimer > 0) {
         this.abilityActiveTimer = Math.max(0, this.abilityActiveTimer - dt);
@@ -1427,19 +1674,47 @@ export class HyperDriftEngine {
       if (car.isPlayer && this.phase === 'racing') {
         targetSteer = this.getCurrentSteerTarget();
       } else {
+        // SMARTER AI BOTS: lookahead apexing, ramp seeking, overtaking & cliff avoidance
+        const lookSm = this.track.sampleAtS(car.totalS + 26, this._lookSample);
         car.aiLaneTimer -= dt;
         if (car.aiLaneTimer <= 0) {
-          car.aiLaneTimer = 1.8 + Math.random() * 2.4;
-          const apexOffset = THREE.MathUtils.clamp(sm.curvature * 9.5, -5.2, 5.2);
+          car.aiLaneTimer = 0.75 + Math.random() * 1.1;
+          const apexOffset = THREE.MathUtils.clamp((sm.curvature * 0.55 + lookSm.curvature * 0.85) * 9.2, -6.2, 6.2);
+          let desiredLat = apexOffset + (Math.random() - 0.5) * 2.2;
+
+          // Seek approaching jump ramps
+          for (const ramp of this.track.ramps) {
+            let dsR = ramp.sStart - this.track.wrapS(car.totalS);
+            if (dsR < 0) dsR += this.track.totalLength;
+            if (dsR > 0 && dsR < 34) {
+              desiredLat = ramp.lateralCenter;
+              break;
+            }
+          }
+
+          // Overtake slower cars directly ahead
+          for (const other of this.cars) {
+            if (other.id === car.id || other.falling || other.takenDown) continue;
+            const dsAhead = other.totalS - car.totalS;
+            if (dsAhead > 2 && dsAhead < 14 && Math.abs(other.lateral - car.lateral) < 3.0) {
+              desiredLat = other.lateral >= 0 ? other.lateral - 4.4 : other.lateral + 4.4;
+              break;
+            }
+          }
+
           car.aiPreferredLat = THREE.MathUtils.clamp(
-            apexOffset + (Math.random() - 0.5) * 5.2,
-            -(sm.halfWidth - 3.6),
-            sm.halfWidth - 3.6,
+            desiredLat,
+            -(sm.halfWidth - 3.2),
+            sm.halfWidth - 3.2,
           );
         }
         const latErr = car.aiPreferredLat - car.lateral;
-        targetSteer = THREE.MathUtils.clamp(latErr * 0.28 + sm.curvature * 0.85, -1, 1);
-        if (car.driftCharged && Math.abs(sm.curvature) < 0.16 && Math.random() < dt * 2.5) {
+        targetSteer = THREE.MathUtils.clamp(latErr * 0.34 + lookSm.curvature * 0.92, -1, 1);
+        // Stay away from open cliffs
+        if (car.lateral > sm.halfWidth - 2.6 && !sm.guardrailRight) targetSteer = Math.min(targetSteer, -0.55);
+        if (car.lateral < -(sm.halfWidth - 2.6) && !sm.guardrailLeft) targetSteer = Math.max(targetSteer, 0.55);
+        // Release charged boost cleanly exiting corners onto straights
+        if (car.driftCharged && Math.abs(lookSm.curvature) < 0.16) {
           targetSteer = 0;
         }
       }
@@ -1591,6 +1866,67 @@ export class HyperDriftEngine {
             );
           }
         }
+
+        // --- NEW TRICK: APEX PERFECT (high-speed inner corner clip!) ---
+        if (
+          car.isPlayer &&
+          this.phase === 'racing' &&
+          this.apexPerfectCooldown <= 0 &&
+          Math.abs(sm.curvature) > 0.34 &&
+          car.velS > 44
+        ) {
+          const innerRight = sm.curvature > 0.34 && car.lateral > sm.halfWidth - 4.4;
+          const innerLeft = sm.curvature < -0.34 && car.lateral < -(sm.halfWidth - 4.4);
+          if (innerRight || innerLeft) {
+            this.apexPerfectCooldown = 3.2;
+            car.driftCharge = Math.min(1, car.driftCharge + 0.65);
+            if (car.driftCharge >= 1) car.driftCharged = true;
+            this.tricks += 1;
+            this.trickCoinsEarned += 35;
+            this.raceCoins += 35;
+            this.save.coins += 35;
+            this.markSaveDirty();
+            this.sound.playTrickSuccess();
+            this.callbacks.onBoostBurst('trick');
+            this.callbacks.onPopup({
+              id: this.popupSeq++,
+              label: 'APEX PERFECT! +35',
+              sublabel: 'CORNER MASTER',
+              tone: 'emerald',
+            });
+            this.effects.spawnRing(car.visual.root.position.x, car.visual.root.position.y, car.visual.root.position.z, 0x34d399, 7.6);
+          }
+        }
+
+        // --- NEW GLITCH: SLIP-CANCEL (half-charge opposite snap!) ---
+        if (
+          car.isPlayer &&
+          this.phase === 'racing' &&
+          this.slipCancelCooldown <= 0 &&
+          car.driftCharge >= 0.48 &&
+          !car.driftCharged &&
+          Math.abs(targetSteer) > 0.62 &&
+          Math.sign(targetSteer) === -Math.sign(car.driftAngle)
+        ) {
+          this.slipCancelCooldown = 2.6;
+          car.driftCharge = 0;
+          car.boostTimer = Math.max(car.boostTimer, 0.72);
+          car.velS = Math.max(car.velS, 68);
+          this.tricks += 1;
+          this.trickCoinsEarned += 25;
+          this.raceCoins += 25;
+          this.save.coins += 25;
+          this.markSaveDirty();
+          this.sound.playHyperSnap();
+          this.callbacks.onBoostBurst('snap');
+          this.callbacks.onPopup({
+            id: this.popupSeq++,
+            label: 'SLIP-CANCEL! +25',
+            sublabel: 'MICRO TURBO GLITCH',
+            tone: 'cyan',
+          });
+          this.effects.spawnRing(car.visual.root.position.x, car.visual.root.position.y, car.visual.root.position.z, 0x38bdf8, 6.8);
+        }
       } else {
         if (car.driftCharged && !car.airborne) {
           const boostDir = Math.sign(car.driftAngle || car.steer) || 1;
@@ -1679,8 +2015,11 @@ export class HyperDriftEngine {
 
       if (!car.isPlayer && this.phase === 'racing') {
         const diff = this.player.totalS - car.totalS;
-        if (diff > 55) targetSpeed += 8.5;
-        else if (diff < -65) targetSpeed -= 7.0;
+        if (diff > 55) targetSpeed += 10.5;
+        else if (diff < -65) targetSpeed -= 6.5;
+        if (this.timeSlipTimer > 0 && Math.abs(diff) < 38) {
+          targetSpeed *= 0.72;
+        }
       }
 
       const accelRate = (car.boostTimer > 0 ? 5.2 : 2.9) * (spec ? spec.accelMultiplier : 1);
@@ -1857,6 +2196,40 @@ export class HyperDriftEngine {
               }
             }
           }
+
+          // --- NEW GLITCH: GHOST VAULT (air + boost + double flick opposite!) ---
+          if (
+            this.ghostVaultCooldown <= 0 &&
+            car.boostTimer > 0 &&
+            Math.abs(targetSteer) > 0.65
+          ) {
+            const vDir = Math.sign(targetSteer);
+            if (this.airVaultLastDir !== 0 && vDir === -this.airVaultLastDir && this.airVaultTimer > 0) {
+              this.airVaultLastDir = 0;
+              this.airVaultTimer = 0;
+              this.ghostVaultCooldown = 3.2;
+              this.phaseBlinkTimer = Math.max(this.phaseBlinkTimer, 0.7);
+              car.visual.setGhostMode(true);
+              this.effects.spawnRing(car.visual.root.position.x, car.visual.root.position.y, car.visual.root.position.z, 0xe879f9, 8.2);
+              car.totalS += 26;
+              this.tricks += 1;
+              this.trickCoinsEarned += 30;
+              this.raceCoins += 30;
+              this.save.coins += 30;
+              this.markSaveDirty();
+              this.sound.playPhaseBlink();
+              this.callbacks.onBoostBurst('blink');
+              this.callbacks.onPopup({
+                id: this.popupSeq++,
+                label: 'GHOST VAULT! +30',
+                sublabel: 'AIR PHASE +26M',
+                tone: 'purple',
+              });
+            } else if (vDir !== this.airVaultLastDir) {
+              this.airVaultLastDir = vDir;
+              this.airVaultTimer = 0.36;
+            }
+          }
         }
 
         const groundH = rampInfo.onRamp ? rampInfo.height : 0;
@@ -2006,6 +2379,15 @@ export class HyperDriftEngine {
             totalEarned: this.raceCoins + podiumBonus,
           };
           this.phase = 'victory';
+          const winFxSpec = getWinEffectSpec(this.save.equippedCosmetics.winEffect);
+          if (winFxSpec) {
+            this.effects.spawnWinEffect(
+              car.visual.root.position.x,
+              car.visual.root.position.y + 0.6,
+              car.visual.root.position.z,
+              winFxSpec,
+            );
+          }
           this.sound.playVictory();
           this.emitHud();
         }
@@ -2231,18 +2613,23 @@ export class HyperDriftEngine {
 
       car.visual.taillightMat.emissiveIntensity = car.isDrifting ? 2.4 : 1.1;
 
-      // Dynamic neon underglow halo (epsilon check avoids redundant GPU state writes)
+      // Dynamic neon underglow halo (respects equipped cosmetic underglow color!)
       let wantGlowOpacity =
-        car.carId === 'starlight-gt' ||
-        car.carId === 'cyber-electric' ||
-        car.carId === 'phantom-drift' ||
-        car.carId === 'aurora-valkyrie' ||
-        car.carId === 'solaris-ronin' ||
-        car.carId === 'celestial-apex' ||
-        car.carId === 'magma-buggy'
-          ? 0.3
-          : 0.0;
-      let wantGlowHex: number | null = null;
+        car.visual.customGlowColor !== null
+          ? 0.56
+          : car.carId === 'starlight-gt' ||
+              car.carId === 'cyber-electric' ||
+              car.carId === 'phantom-drift' ||
+              car.carId === 'aurora-valkyrie' ||
+              car.carId === 'solaris-ronin' ||
+              car.carId === 'celestial-apex' ||
+              car.carId === 'nebula-phantom' ||
+              car.carId === 'chrono-hyperion' ||
+              car.carId === 'omega-sovereign' ||
+              car.carId === 'magma-buggy'
+            ? 0.3
+            : 0.0;
+      let wantGlowHex: number | null = car.visual.customGlowColor;
       if (car.isPlayer && this.phaseBlinkTimer > 0) {
         wantGlowHex = 0x67e8f9;
         wantGlowOpacity = 0.85;
@@ -2253,7 +2640,7 @@ export class HyperDriftEngine {
         wantGlowHex = this.getAbilityColorNum(getCarSpec(car.carId).ability.colorHex);
         wantGlowOpacity = 0.68;
       } else if (car.boostTimer > 0) {
-        wantGlowHex = car.carId === 'starlight-gt' || car.carId === 'celestial-apex' ? 0xfacc15 : 0x38bdf8;
+        wantGlowHex = car.visual.customGlowColor ?? (car.carId === 'starlight-gt' || car.carId === 'celestial-apex' || car.carId === 'omega-sovereign' ? 0xfacc15 : 0x38bdf8);
         wantGlowOpacity = 0.58;
       } else if (car.driftCharged) {
         wantGlowHex = 0x38bdf8;
@@ -2265,6 +2652,7 @@ export class HyperDriftEngine {
       if (Math.abs(car.visual.underglowMat.opacity - wantGlowOpacity) > 0.01) {
         car.visual.underglowMat.opacity = wantGlowOpacity;
       }
+      car.visual.updateCosmetics(dt, t);
 
       // Exhaust flames (purple for HYPER-SNAP, electric blue/orange for boost & ready charge!)
       const showFlames = car.hyperSnapTimer > 0 || car.boostTimer > 0 || car.driftCharged || car.driftCharge > 0.72;
@@ -2596,6 +2984,10 @@ export class HyperDriftEngine {
       musicOn: this.sound.isMusicOn(),
       graphics: this.save.graphics,
       driving: this.save.driving,
+      controlLayout: this.save.controlLayout,
+      ownedAccessoryIds: this.save.ownedAccessoryIds,
+      ownedWinEffectIds: this.save.ownedWinEffectIds,
+      equippedCosmetics: this.save.equippedCosmetics,
       renderWidth: this.renderWidth,
       renderHeight: this.renderHeight,
       renderScalePct: Math.round(this.dynamicScale * 100),

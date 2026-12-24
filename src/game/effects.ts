@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { WinEffectSpec } from './cosmetics';
 
 interface SmokeParticle {
   active: boolean;
@@ -32,14 +33,14 @@ export class EffectsPool {
   private skidCursor = 0;
 
   // Smoke & spark particles (InstancedMesh of low-poly icosahedrons)
-  private readonly maxParticles = 150;
+  private readonly maxParticles = 210;
   private particleMesh: THREE.InstancedMesh;
   private particles: SmokeParticle[] = [];
   private particleCursor = 0;
   private particleColorsDirty = false;
 
-  // Shockwave rings pool for tricks & glitches
-  private readonly maxRings = 8;
+  // Shockwave rings pool for tricks, glitches & victory effects
+  private readonly maxRings = 14;
   private rings: ShockRing[] = [];
   private ringCursor = 0;
   private ringGeo: THREE.TorusGeometry;
@@ -259,6 +260,20 @@ export class EffectsPool {
     r.mesh.position.set(x, y + 0.55, z);
     r.mesh.scale.setScalar(0.5);
     r.mesh.visible = true;
+  }
+
+  public spawnWinEffect(x: number, y: number, z: number, spec: WinEffectSpec): void {
+    const colors = spec.colors.length > 0 ? spec.colors : [0xfde047];
+    for (let i = 0; i < spec.ringCount; i++) {
+      const hex = colors[i % colors.length];
+      this.spawnRing(x, y + i * 0.75, z, hex, 6.2 + i * 1.9);
+      const last = this.rings[(this.ringCursor - 1 + this.maxRings) % this.maxRings];
+      last.life = 0.72 + i * 0.14;
+    }
+    const perColor = Math.max(6, Math.floor(spec.burstCount / colors.length));
+    for (let i = 0; i < colors.length; i++) {
+      this.spawnBurst(x, y + 0.8 + i * 0.4, z, perColor, colors[i]);
+    }
   }
 
   public update(dt: number): void {

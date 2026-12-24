@@ -224,6 +224,74 @@ const GuidePreviewStage: React.FC<{ entry: GuideEntry }> = ({ entry }) => {
       }
       break;
     }
+    case 'apex-perfect': {
+      showCurb = true;
+      carX = 28 + p * 158;
+      const apexP = Math.sin(p * Math.PI);
+      carY = 78 - apexP * 24;
+      carRot = Math.cos(p * Math.PI) * 26;
+      wheelDeg = p < 0.5 ? -72 : 34;
+      if (p < 0.36) {
+        cueLabel = 'DIVE INSIDE';
+      } else if (p < 0.68) {
+        cueLabel = 'APEX HIT!';
+        carColor = '#22c55e';
+        showRing = true;
+        ringR = 12 + ((p - 0.36) / 0.32) * 30;
+        ringOpacity = 1 - (p - 0.36) / 0.32;
+      } else {
+        cueLabel = 'POWER OUT!';
+        carColor = '#4ade80';
+      }
+      break;
+    }
+    case 'slip-cancel': {
+      carX = 22 + (p < 0.42 ? p * 115 : 48.3 + (p - 0.42) * 255);
+      carY = 72;
+      if (p < 0.24) {
+        carRot = 24;
+        wheelDeg = 76;
+        cueLabel = 'DRIFT';
+      } else if (p < 0.42) {
+        carRot = 10;
+        wheelDeg = -78;
+        cueLabel = 'TAP OPP!';
+      } else {
+        carRot = 0;
+        wheelDeg = 0;
+        carColor = '#38bdf8';
+        cueLabel = 'SLIP-CANCEL!';
+        showRing = true;
+        ringR = 10 + ((p - 0.42) / 0.58) * 36;
+        ringOpacity = Math.max(0, 1 - (p - 0.42) / 0.58);
+      }
+      break;
+    }
+    case 'ghost-vault': {
+      showRamp = true;
+      carX = 20 + p * 180;
+      const airT = Math.max(0, Math.min(1, (p - 0.14) / 0.72));
+      carY = 82 - Math.sin(airT * Math.PI) * 56;
+      if (airT > 0.28 && airT < 0.78) {
+        showGhost = true;
+        carOpacity = 0.55;
+        carColor = '#c084fc';
+        carRot = (airT - 0.28) * 720;
+        wheelDeg = airT < 0.48 ? -88 : 88;
+        cueLabel = 'GHOST VAULT!';
+        showRing = true;
+        ringR = 14 + Math.sin(airT * Math.PI * 3) * 14 + 8;
+        ringOpacity = 0.75;
+      } else if (airT <= 0.28) {
+        wheelDeg = airT > 0 ? -82 : 0;
+        cueLabel = airT > 0 ? 'FLICK AIR!' : 'LAUNCH!';
+      } else {
+        wheelDeg = 0;
+        cueLabel = 'VAULT BOOST!';
+        carColor = '#e879f9';
+      }
+      break;
+    }
   }
 
   return (
@@ -330,6 +398,8 @@ const GuidePreviewStage: React.FC<{ entry: GuideEntry }> = ({ entry }) => {
 
 export const TrickBookModal: React.FC<TrickBookModalProps> = ({ onClose }) => {
   const [category, setCategory] = useState<GuideCategory>('trick');
+  const trickCount = GUIDE_ENTRIES.filter((e) => e.category === 'trick').length;
+  const glitchCount = GUIDE_ENTRIES.filter((e) => e.category === 'glitch').length;
   const filtered = GUIDE_ENTRIES.filter((e) => e.category === category);
   const [selectedId, setSelectedId] = useState<GuideDemoId>('spin-360');
 
@@ -372,7 +442,7 @@ export const TrickBookModal: React.FC<TrickBookModalProps> = ({ onClose }) => {
             }`}
           >
             <Sparkles className="h-4 w-4" />
-            TRICKS (4)
+            TRICKS ({trickCount})
           </button>
           <button
             type="button"
@@ -384,7 +454,7 @@ export const TrickBookModal: React.FC<TrickBookModalProps> = ({ onClose }) => {
             }`}
           >
             <Zap className="h-4 w-4" />
-            GLITCHES (5)
+            GLITCHES ({glitchCount})
           </button>
         </div>
 

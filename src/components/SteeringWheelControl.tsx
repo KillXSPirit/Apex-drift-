@@ -471,6 +471,52 @@ export const SteeringWheelControl = forwardRef<SteeringWheelHandle, SteeringWhee
               </text>
             </svg>
           )}
+
+          {carId === 'nebula-phantom' && (
+            <svg viewBox="0 0 160 160" className="h-full w-full">
+              <polygon points="80,10 144,44 136,120 80,148 24,120 16,44" fill="none" stroke="#4c1d95" strokeWidth="16" />
+              <polygon points="80,10 144,44 136,120 80,148 24,120 16,44" fill="none" stroke="#e879f9" strokeWidth="4" strokeDasharray="28 12" />
+              <path d="M22 76 L62 70 L62 90 L22 88 Z" fill="#e879f9" />
+              <path d="M138 76 L98 70 L98 90 L138 88 Z" fill="#e879f9" />
+              <path d="M72 98 H88 L83 142 H77 Z" fill="#a855f7" />
+              <circle cx="80" cy="80" r="24" fill="#2e1065" stroke="#f472b6" strokeWidth="3.2" />
+              <text x="80" y="84" textAnchor="middle" fill="#fbcfe8" fontSize="8.8" fontWeight="800" fontFamily="Oxanium, sans-serif">
+                NEBULA
+              </text>
+            </svg>
+          )}
+
+          {carId === 'chrono-hyperion' && (
+            <svg viewBox="0 0 160 160" className="h-full w-full">
+              <circle cx="80" cy="80" r="64" fill="none" stroke="#0f172a" strokeWidth="18" />
+              <circle cx="80" cy="80" r="64" fill="none" stroke="#2dd4bf" strokeWidth="4.5" strokeDasharray="18 10" />
+              <circle cx="80" cy="80" r="52" fill="none" stroke="#fbbf24" strokeWidth="2.2" strokeDasharray="6 6" />
+              <path d="M72 8 H88 V26 H72 Z" fill="#2dd4bf" />
+              <path d="M20 75 L64 72 L64 88 L20 90 Z" fill="#fbbf24" />
+              <path d="M140 75 L96 72 L96 88 L140 90 Z" fill="#fbbf24" />
+              <path d="M72 98 H88 L84 142 H76 Z" fill="#14b8a6" />
+              <circle cx="80" cy="80" r="24" fill="#042f2e" stroke="#2dd4bf" strokeWidth="3.2" />
+              <text x="80" y="84" textAnchor="middle" fill="#99f6e4" fontSize="8.2" fontWeight="800" fontFamily="Oxanium, sans-serif">
+                CHRONO
+              </text>
+            </svg>
+          )}
+
+          {carId === 'omega-sovereign' && (
+            <svg viewBox="0 0 160 160" className="h-full w-full">
+              <circle cx="80" cy="80" r="64" fill="none" stroke="#f8fafc" strokeWidth="14" />
+              <circle cx="80" cy="80" r="64" fill="none" stroke="#fde047" strokeWidth="6" strokeDasharray="36 14" />
+              <circle cx="80" cy="80" r="50" fill="none" stroke="#f43f5e" strokeWidth="2.8" opacity="0.85" />
+              <path d="M71 7 H89 V26 H71 Z" fill="#f43f5e" />
+              <path d="M18 76 L62 68 L62 90 L22 92 Z" fill="#fde047" />
+              <path d="M142 76 L98 68 L98 90 L138 92 Z" fill="#fde047" />
+              <path d="M70 98 H90 L84 144 H76 Z" fill="#f43f5e" />
+              <circle cx="80" cy="80" r="25" fill="#0f172a" stroke="#fde047" strokeWidth="3.8" />
+              <text x="80" y="84" textAnchor="middle" fill="#fde047" fontSize="9.2" fontWeight="800" fontFamily="Oxanium, sans-serif">
+                OMEGA
+              </text>
+            </svg>
+          )}
         </div>
       </div>
     );

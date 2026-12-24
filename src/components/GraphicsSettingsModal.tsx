@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Award, Check, Compass, Gauge, Lock, Shield, SlidersHorizontal, Sparkles, Sun, X } from 'lucide-react';
+import { Award, Check, Compass, Gauge, Lock, Move, RotateCcw, Shield, SlidersHorizontal, Sparkles, Sun, X } from 'lucide-react';
+import { getTitleExclusiveAccessories } from '../game/cosmetics';
 import {
   AssistLevel,
   AutoCenterSpeed,
+  ControlLayoutSettings,
   DrivingSettings,
   FpsTarget,
   GraphicsQuality,
@@ -16,6 +18,7 @@ import {
 interface GraphicsSettingsModalProps {
   settings: GraphicsSettings;
   driving: DrivingSettings;
+  controlLayout: ControlLayoutSettings;
   equippedTitleId: PlayerTitleId;
   unlockedTitleIds: PlayerTitleId[];
   playerLevel: number;
@@ -26,6 +29,9 @@ interface GraphicsSettingsModalProps {
   frameMs: number;
   onChange: (patch: Partial<GraphicsSettings>) => void;
   onDrivingChange: (patch: Partial<DrivingSettings>) => void;
+  onControlLayoutChange: (layout: ControlLayoutSettings) => void;
+  onResetControlLayout: () => void;
+  onOpenControlEditor: () => void;
   onRedeemCode: (code: string) => { ok: boolean; message: string };
   onEquipTitle: (id: PlayerTitleId) => void;
   onClose: () => void;
@@ -34,6 +40,7 @@ interface GraphicsSettingsModalProps {
 export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
   settings,
   driving,
+  controlLayout,
   equippedTitleId,
   unlockedTitleIds,
   playerLevel,
@@ -44,11 +51,14 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
   frameMs,
   onChange,
   onDrivingChange,
+  onControlLayoutChange,
+  onResetControlLayout,
+  onOpenControlEditor,
   onRedeemCode,
   onEquipTitle,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'graphics' | 'driving' | 'titles'>('graphics');
+  const [tab, setTab] = useState<'graphics' | 'driving' | 'controls' | 'titles'>('graphics');
   const [codeInput, setCodeInput] = useState('');
   const [codeFeedback, setCodeFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
@@ -102,11 +112,11 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
         </div>
 
         {/* Tab Switcher */}
-        <div className="grid grid-cols-3 gap-1.5 border-b border-white/10 bg-slate-950/40 p-2">
+        <div className="grid grid-cols-4 gap-1 border-b border-white/10 bg-slate-950/40 p-2">
           <button
             type="button"
             onClick={() => setTab('graphics')}
-            className={`min-h-[40px] rounded-xl px-2 font-display text-xs font-extrabold tracking-wide transition ${
+            className={`min-h-[40px] rounded-xl px-1.5 font-display text-[11px] font-extrabold tracking-wide transition ${
               tab === 'graphics' ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'
             }`}
           >
@@ -115,7 +125,7 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
           <button
             type="button"
             onClick={() => setTab('driving')}
-            className={`min-h-[40px] rounded-xl px-2 font-display text-xs font-extrabold tracking-wide transition ${
+            className={`min-h-[40px] rounded-xl px-1.5 font-display text-[11px] font-extrabold tracking-wide transition ${
               tab === 'driving' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'
             }`}
           >
@@ -123,8 +133,17 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setTab('controls')}
+            className={`min-h-[40px] rounded-xl px-1.5 font-display text-[11px] font-extrabold tracking-wide transition ${
+              tab === 'controls' ? 'bg-emerald-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            Controls
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('titles')}
-            className={`min-h-[40px] rounded-xl px-2 font-display text-xs font-extrabold tracking-wide transition ${
+            className={`min-h-[40px] rounded-xl px-1.5 font-display text-[11px] font-extrabold tracking-wide transition ${
               tab === 'titles' ? 'bg-yellow-300 text-slate-950' : 'text-slate-300 hover:bg-white/10'
             }`}
           >
@@ -445,6 +464,69 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
                 </span>
               </button>
             </>
+          ) : tab === 'controls' ? (
+            <>
+              <div className="rounded-2xl bg-emerald-500/12 p-4 ring-1 ring-emerald-400/35">
+                <div className="flex items-center gap-2 text-emerald-300">
+                  <Move className="h-5 w-5" />
+                  <h3 className="font-display text-base font-extrabold text-white">
+                    Move &amp; Resize Race Controls
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs font-medium text-emerald-100/80">
+                  Drag your Steering Wheel, Ability Button, or MPH Dash anywhere on screen and scale them up or down.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={onOpenControlEditor}
+                    className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-400 font-display text-xs font-extrabold text-slate-950 hover:bg-emerald-300 active:scale-95"
+                  >
+                    <Move className="h-4 w-4" />
+                    EDIT LAYOUT
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onResetControlLayout}
+                    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-white/10 px-4 font-display text-xs font-extrabold text-white hover:bg-white/20 active:scale-95"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3 rounded-2xl bg-white/6 p-4 ring-1 ring-white/10">
+                {([
+                  ['wheel', 'Steering Wheel Size', '#38bdf8'],
+                  ['ability', 'Ability Button Size', '#fb923c'],
+                  ['dash', 'Speedometer Dash Size', '#4ade80'],
+                ] as const).map(([key, label, color]) => (
+                  <div key={key} className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span style={{ color }}>{label}</span>
+                      <span className="font-display tabular-nums text-white">
+                        {Math.round(controlLayout[key].scale * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.65}
+                      max={1.55}
+                      step={0.05}
+                      value={controlLayout[key].scale}
+                      onChange={(e) =>
+                        onControlLayoutChange({
+                          ...controlLayout,
+                          [key]: { ...controlLayout[key], scale: Number(e.target.value) },
+                        })
+                      }
+                      className="h-2 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-emerald-400"
+                    />
+                  </div>
+                ))}
+              </div>
+            </>
           ) : (
             <>
               {/* Redeem Title Code Form */}
@@ -537,7 +619,9 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
                               ? 'Tap to equip'
                               : t.unlockLevel
                                 ? `Reach Lv. ${t.unlockLevel}`
-                                : 'Redeem Code'}
+                                : getTitleExclusiveAccessories(t.id).length > 0
+                                  ? 'Code + Aura'
+                                  : 'Redeem Code'}
                         </span>
                       </button>
                     );

@@ -1,17 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Car, Check, Coins, Home, Music, Play, RotateCcw, Shuffle, SlidersHorizontal, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Car, Check, Coins, Home, Music, Play, RotateCcw, ShoppingBag, Shuffle, SlidersHorizontal, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { AbilityButton, AbilityButtonHandle } from './components/AbilityButton';
 import { CarDashboardBox, CarDashboardHandle } from './components/CarDashboardBox';
+import { ControlsLayoutEditor } from './components/ControlsLayoutEditor';
 import { GarageOverlay } from './components/GarageOverlay';
 import { GraphicsSettingsModal } from './components/GraphicsSettingsModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PopupLayer, PopupLayerHandle } from './components/PopupLayer';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { ShopModal } from './components/ShopModal';
 import { SteeringWheelControl, SteeringWheelHandle } from './components/SteeringWheelControl';
 import { TrickBookModal } from './components/TrickBookModal';
+import {
+  AccessorySlot,
+  DailyShopItem,
+  DEFAULT_EQUIPPED_COSMETICS,
+} from './game/cosmetics';
 import { HyperDriftEngine } from './game/HyperDriftEngine';
 import {
   CarId,
+  ControlLayoutSettings,
+  DEFAULT_CONTROL_LAYOUT,
   DEFAULT_DRIVING_SETTINGS,
   DEFAULT_GRAPHICS_SETTINGS,
   DrivingSettings,
@@ -63,6 +72,14 @@ const INITIAL_HUD: HudSnapshot = {
   musicOn: true,
   graphics: { ...DEFAULT_GRAPHICS_SETTINGS },
   driving: { ...DEFAULT_DRIVING_SETTINGS },
+  controlLayout: {
+    wheel: { ...DEFAULT_CONTROL_LAYOUT.wheel },
+    ability: { ...DEFAULT_CONTROL_LAYOUT.ability },
+    dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
+  },
+  ownedAccessoryIds: [],
+  ownedWinEffectIds: ['win-confetti-pop'],
+  equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
   renderWidth: 0,
   renderHeight: 0,
   renderScalePct: 100,
@@ -107,6 +124,8 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [trickBookOpen, setTrickBookOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [controlEditorOpen, setControlEditorOpen] = useState(false);
 
   useEffect(() => {
     const el = mountRef.current;
@@ -180,6 +199,18 @@ export default function App() {
   const handleToggleMusic = () => engineRef.current?.toggleMusic();
   const handleGraphicsChange = (patch: Partial<GraphicsSettings>) => engineRef.current?.setGraphicsSettings(patch);
   const handleDrivingChange = (patch: Partial<DrivingSettings>) => engineRef.current?.setDrivingSettings(patch);
+  const handleControlLayoutChange = (layout: ControlLayoutSettings) => engineRef.current?.setControlLayout(layout);
+  const handleResetControlLayout = () => engineRef.current?.resetControlLayout();
+  const handleBuyDailyItem = (item: DailyShopItem) =>
+    engineRef.current?.buyDailyShopItem(item) ?? { ok: false, message: 'Still loading.' };
+  const handleOpenAccCrate = () =>
+    engineRef.current?.openAccessoryCrate() ?? { ok: false, message: 'Still loading.' };
+  const handleOpenWinCrate = () =>
+    engineRef.current?.openWinEffectCrate() ?? { ok: false, message: 'Still loading.' };
+  const handleEquipAccessory = (slot: AccessorySlot, id: string | null) =>
+    engineRef.current?.equipAccessory(slot, id);
+  const handleEquipWinEffect = (id: string) => engineRef.current?.equipWinEffect(id);
+  const handlePreviewWinEffect = (id: string) => engineRef.current?.previewWinEffect(id);
   const handleRedeemCode = (code: string) =>
     engineRef.current?.redeemTitleCode(code) ?? { ok: false, message: 'Engine still loading.' };
   const handleEquipTitle = (id: PlayerTitleId) => engineRef.current?.equipTitle(id);
@@ -331,19 +362,39 @@ export default function App() {
       {/* Active Race Side-by-Side Interactive Steering Wheel + Ability Button + Custom Car MPH Dashboard (fits 360px+ phones!) */}
       {hud.phase === 'racing' && (
         <div className="safe-bottom safe-x pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-center gap-2 pb-1 sm:gap-4 sm:pb-2">
-          <SteeringWheelControl
-            ref={wheelRef}
-            carId={hud.equippedCarId}
-            sensitivity={hud.driving.sensitivity}
-            autoCenter={hud.driving.autoCenter}
-            onSteerChange={handleSteerChange}
-          />
-          <AbilityButton
-            ref={abilityRef}
-            ability={equippedSpec.ability}
-            onActivate={handleActivateAbility}
-          />
-          <div className="relative h-[96px] w-[158px] shrink-0 sm:h-[136px] sm:w-[232px]">
+          <div
+            style={{
+              transform: `translate3d(${hud.controlLayout.wheel.offsetX}px, ${hud.controlLayout.wheel.offsetY}px, 0) scale(${hud.controlLayout.wheel.scale})`,
+              transformOrigin: 'bottom left',
+            }}
+          >
+            <SteeringWheelControl
+              ref={wheelRef}
+              carId={hud.equippedCarId}
+              sensitivity={hud.driving.sensitivity}
+              autoCenter={hud.driving.autoCenter}
+              onSteerChange={handleSteerChange}
+            />
+          </div>
+          <div
+            style={{
+              transform: `translate3d(${hud.controlLayout.ability.offsetX}px, ${hud.controlLayout.ability.offsetY}px, 0) scale(${hud.controlLayout.ability.scale})`,
+              transformOrigin: 'bottom center',
+            }}
+          >
+            <AbilityButton
+              ref={abilityRef}
+              ability={equippedSpec.ability}
+              onActivate={handleActivateAbility}
+            />
+          </div>
+          <div
+            className="relative h-[96px] w-[158px] shrink-0 sm:h-[136px] sm:w-[232px]"
+            style={{
+              transform: `translate3d(${hud.controlLayout.dash.offsetX}px, ${hud.controlLayout.dash.offsetY}px, 0) scale(${hud.controlLayout.dash.scale})`,
+              transformOrigin: 'bottom right',
+            }}
+          >
             <div className="absolute bottom-0 right-0 origin-bottom-right scale-[0.76] sm:scale-100">
               <CarDashboardBox ref={dashRef} carId={hud.equippedCarId} />
             </div>
@@ -489,25 +540,33 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenGarage}
-                className="flex min-h-[58px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-slate-950/84 px-4 py-3.5 font-display text-sm font-extrabold tracking-wider text-white shadow-xl ring-1 ring-white/25 transition hover:bg-slate-900 active:scale-[0.97]"
+                className="flex min-h-[58px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-slate-950/84 px-3.5 py-3.5 font-display text-sm font-extrabold tracking-wider text-white shadow-xl ring-1 ring-white/25 transition hover:bg-slate-900 active:scale-[0.97]"
               >
                 <Car className="h-5 w-5 text-amber-300" />
-                CARS
+                <span className="hidden sm:inline">CARS</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShopOpen(true)}
+                className="flex min-h-[58px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-slate-950/84 px-3.5 py-3.5 font-display text-sm font-extrabold tracking-wider text-purple-300 shadow-xl ring-1 ring-purple-400/40 transition hover:bg-slate-900 active:scale-[0.97]"
+              >
+                <ShoppingBag className="h-5 w-5" />
+                <span className="hidden sm:inline">SHOP</span>
               </button>
               <button
                 type="button"
                 onClick={() => setTrickBookOpen(true)}
-                className="flex min-h-[58px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-slate-950/84 px-4 py-3.5 font-display text-sm font-extrabold tracking-wider text-amber-300 shadow-xl ring-1 ring-amber-400/35 transition hover:bg-slate-900 active:scale-[0.97]"
+                className="flex min-h-[58px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-slate-950/84 px-3.5 py-3.5 font-display text-sm font-extrabold tracking-wider text-amber-300 shadow-xl ring-1 ring-amber-400/35 transition hover:bg-slate-900 active:scale-[0.97]"
               >
                 <BookOpen className="h-5 w-5" />
-                TRICKS
+                <span className="hidden sm:inline">TRICKS</span>
               </button>
             </div>
             <div
               className="text-xs font-semibold tracking-wide text-white/90"
               style={{ textShadow: '0 2px 8px rgba(15, 23, 42, 0.7)' }}
             >
-              New track every level · 11 cars · Assist settings
+              14 cars · Daily shop &amp; crates · 5 tricks · 7 glitches
               {hud.bestTime !== null ? ` · Best ${formatTime(hud.bestTime)}` : ''}
             </div>
           </div>
@@ -630,10 +689,36 @@ export default function App() {
 
       {trickBookOpen && <TrickBookModal onClose={() => setTrickBookOpen(false)} />}
 
+      {shopOpen && (
+        <ShopModal
+          coins={hud.totalCoins}
+          ownedAccessoryIds={hud.ownedAccessoryIds}
+          ownedWinEffectIds={hud.ownedWinEffectIds}
+          equippedCosmetics={hud.equippedCosmetics}
+          onBuyDailyItem={handleBuyDailyItem}
+          onOpenAccessoryCrate={handleOpenAccCrate}
+          onOpenWinEffectCrate={handleOpenWinCrate}
+          onEquipAccessory={handleEquipAccessory}
+          onEquipWinEffect={handleEquipWinEffect}
+          onPreviewWinEffect={handlePreviewWinEffect}
+          onClose={() => setShopOpen(false)}
+        />
+      )}
+
+      {controlEditorOpen && (
+        <ControlsLayoutEditor
+          layout={hud.controlLayout}
+          onChange={handleControlLayoutChange}
+          onReset={handleResetControlLayout}
+          onDone={() => setControlEditorOpen(false)}
+        />
+      )}
+
       {settingsOpen && (
         <GraphicsSettingsModal
           settings={hud.graphics}
           driving={hud.driving}
+          controlLayout={hud.controlLayout}
           equippedTitleId={hud.equippedTitleId}
           unlockedTitleIds={hud.unlockedTitleIds}
           playerLevel={hud.level}
@@ -644,6 +729,12 @@ export default function App() {
           frameMs={hud.frameMs}
           onChange={handleGraphicsChange}
           onDrivingChange={handleDrivingChange}
+          onControlLayoutChange={handleControlLayoutChange}
+          onResetControlLayout={handleResetControlLayout}
+          onOpenControlEditor={() => {
+            setSettingsOpen(false);
+            setControlEditorOpen(true);
+          }}
           onRedeemCode={handleRedeemCode}
           onEquipTitle={handleEquipTitle}
           onClose={() => setSettingsOpen(false)}

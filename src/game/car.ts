@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { buildAccessoryRig, BuiltAccessoryRig } from './accessoryMesh';
+import { EquippedCosmetics, getAccessorySpec } from './cosmetics';
 import { CarId } from './types';
 
 export interface CarVisual {
@@ -20,7 +22,10 @@ export interface CarVisual {
   shadowMesh: THREE.Mesh;
   underglowMesh: THREE.Mesh;
   underglowMat: THREE.MeshBasicMaterial;
+  customGlowColor: number | null;
   setGhostMode: (active: boolean) => void;
+  applyCosmetics: (cosmetics: EquippedCosmetics) => void;
+  updateCosmetics: (dt: number, elapsed: number) => void;
   rearWheelLocalOffset: number;
   rearWheelHalfTrack: number;
   dispose: () => void;
@@ -48,12 +53,16 @@ export function createLowPolyCar(
   const isAurora = carId === 'aurora-valkyrie';
   const isRonin = carId === 'solaris-ronin';
   const isCelestial = carId === 'celestial-apex';
+  const isNebula = carId === 'nebula-phantom';
+  const isChrono = carId === 'chrono-hyperion';
+  const isOmega = carId === 'omega-sovereign';
 
-  const isHyperGloss = isStarlight || isAurora || isRonin || isCelestial || isPhantom;
-  const paintRoughness = isCelestial
-    ? 0.08
-    : isAurora || isRonin
-      ? 0.11
+  const isHyperGloss =
+    isStarlight || isAurora || isRonin || isCelestial || isPhantom || isNebula || isChrono || isOmega;
+  const paintRoughness = isCelestial || isOmega
+    ? 0.07
+    : isAurora || isRonin || isNebula || isChrono
+      ? 0.1
       : isStarlight || isPhantom
         ? 0.14
         : isCyber || isFormula
@@ -61,10 +70,10 @@ export function createLowPolyCar(
           : isTruck || isMagma
             ? 0.38
             : 0.24;
-  const paintMetalness = isCelestial
-    ? 0.85
-    : isRonin || isStarlight
-      ? 0.72
+  const paintMetalness = isCelestial || isOmega
+    ? 0.88
+    : isRonin || isStarlight || isNebula || isChrono
+      ? 0.74
       : isPhantom || isAurora
         ? 0.62
         : isCyber || isFormula
@@ -664,6 +673,112 @@ export function createLowPolyCar(
     trackAndAdd(new THREE.BoxGeometry(0.88, 0.11, 0.1), headlightMat, 0.68, 0.58, 2.4, false);
     trackAndAdd(new THREE.BoxGeometry(2.26, 0.08, 0.1), taillightMat, 0, 0.56, -2.32, false);
     trackAndAdd(new THREE.BoxGeometry(2.04, 0.08, 0.1), taillightMat, 0, 0.76, -2.32, false);
+  } else if (carId === 'nebula-phantom') {
+    // Cosmic violet/magenta twin-wing hyper-wedge
+    const nShape = new THREE.Shape();
+    nShape.moveTo(-2.34, 0);
+    nShape.lineTo(2.5, 0);
+    nShape.lineTo(2.06, 0.3);
+    nShape.lineTo(0.42, 0.72);
+    nShape.lineTo(-1.12, 0.68);
+    nShape.lineTo(-2.34, 0.44);
+    nShape.closePath();
+    const nGeo = new THREE.ExtrudeGeometry(nShape, {
+      depth: 2.32,
+      bevelEnabled: true,
+      bevelSize: 0.07,
+      bevelThickness: 0.07,
+      bevelSegments: 2,
+    });
+    nGeo.translate(0, 0, -1.16);
+    nGeo.rotateY(Math.PI / 2);
+    trackAndAdd(nGeo, paintMat, 0, 0.32, 0);
+    trackAndAdd(new THREE.BoxGeometry(2.58, 0.09, 4.8), darkTrimMat, 0, 0.26, 0.04, false);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.07, 4.5), stripeMat, -1.25, 0.32, 0.04, false);
+    trackAndAdd(new THREE.BoxGeometry(0.14, 0.07, 4.5), stripeMat, 1.25, 0.32, 0.04, false);
+    const nCan = new THREE.SphereGeometry(0.88, 12, 8);
+    trackAndAdd(nCan, glassMat, 0, 0.96, 0.12).scale.set(0.88, 0.48, 1.62);
+    // Swept twin magenta cosmic wings
+    for (const s of [-1, 1]) {
+      const w = trackAndAdd(new THREE.BoxGeometry(1.18, 0.09, 1.45), stripeMat, s * 1.12, 1.16, -1.68, false);
+      w.rotation.z = s * 0.28;
+      w.rotation.y = s * -0.18;
+      trackAndAdd(new THREE.BoxGeometry(0.1, 0.65, 1.28), paintMat, s * 0.72, 1.16, -1.68, false);
+    }
+    trackAndAdd(new THREE.BoxGeometry(2.68, 0.09, 0.36), headlightMat, 0, 1.56, -2.14, false);
+    trackAndAdd(new THREE.BoxGeometry(2.2, 0.1, 0.1), headlightMat, 0, 0.52, 2.42, false);
+    trackAndAdd(new THREE.BoxGeometry(2.3, 0.12, 0.1), taillightMat, 0, 0.68, -2.32, false);
+  } else if (carId === 'chrono-hyperion') {
+    // Obsidian/turquoise/rose-gold finned hypercar
+    const chShape = new THREE.Shape();
+    chShape.moveTo(-2.36, 0);
+    chShape.lineTo(2.48, 0);
+    chShape.lineTo(2.14, 0.32);
+    chShape.lineTo(0.75, 0.66);
+    chShape.lineTo(-0.85, 0.72);
+    chShape.lineTo(-2.28, 0.5);
+    chShape.closePath();
+    const chGeo = new THREE.ExtrudeGeometry(chShape, {
+      depth: 2.24,
+      bevelEnabled: true,
+      bevelSize: 0.08,
+      bevelThickness: 0.08,
+      bevelSegments: 2,
+    });
+    chGeo.translate(0, 0, -1.12);
+    chGeo.rotateY(Math.PI / 2);
+    trackAndAdd(chGeo, paintMat, 0, 0.32, 0);
+    trackAndAdd(new THREE.BoxGeometry(2.62, 0.09, 4.82), darkTrimMat, 0, 0.26, 0.05, false);
+    trackAndAdd(new THREE.BoxGeometry(0.22, 0.08, 4.58), stripeMat, 0, 1.04, 0, false);
+    trackAndAdd(new THREE.SphereGeometry(0.9, 12, 8), glassMat, 0, 0.96, 0.18).scale.set(0.84, 0.5, 1.54);
+    // Chrono dial-ring turbine behind cockpit
+    const dialGeo = new THREE.TorusGeometry(0.58, 0.07, 6, 20);
+    trackAndAdd(dialGeo, stripeMat, 0, 1.32, -1.96, false);
+    const dialInner = new THREE.TorusGeometry(0.36, 0.05, 6, 16);
+    trackAndAdd(dialInner, amberMat, 0, 1.32, -1.98, false);
+    for (const s of [-1, 1]) {
+      trackAndAdd(new THREE.BoxGeometry(0.1, 0.68, 1.65), stripeMat, s * 1.04, 1.06, -1.52, false);
+      trackAndAdd(new THREE.BoxGeometry(0.12, 0.16, 2.2), amberMat, s * 1.24, 0.42, 0.18, false);
+    }
+    trackAndAdd(new THREE.BoxGeometry(0.86, 0.1, 0.1), headlightMat, -0.72, 0.56, 2.42, false);
+    trackAndAdd(new THREE.BoxGeometry(0.86, 0.1, 0.1), headlightMat, 0.72, 0.56, 2.42, false);
+    trackAndAdd(new THREE.BoxGeometry(2.28, 0.1, 0.1), taillightMat, 0, 0.68, -2.34, false);
+  } else if (carId === 'omega-sovereign') {
+    // White, crimson & radiant gold flagship with dual halo rings!
+    const oShape = new THREE.Shape();
+    oShape.moveTo(-2.4, 0);
+    oShape.lineTo(2.56, 0);
+    oShape.lineTo(2.24, 0.34);
+    oShape.lineTo(0.88, 0.68);
+    oShape.lineTo(-0.92, 0.76);
+    oShape.lineTo(-2.34, 0.52);
+    oShape.closePath();
+    const oGeo = new THREE.ExtrudeGeometry(oShape, {
+      depth: 2.34,
+      bevelEnabled: true,
+      bevelSize: 0.09,
+      bevelThickness: 0.09,
+      bevelSegments: 2,
+    });
+    oGeo.translate(0, 0, -1.17);
+    oGeo.rotateY(Math.PI / 2);
+    trackAndAdd(oGeo, paintMat, 0, 0.32, 0);
+    trackAndAdd(new THREE.BoxGeometry(2.68, 0.09, 4.9), darkTrimMat, 0, 0.26, 0.05, false);
+    trackAndAdd(new THREE.BoxGeometry(0.32, 0.08, 4.65), stripeMat, 0, 1.08, 0.02, false);
+    trackAndAdd(new THREE.BoxGeometry(0.18, 0.16, 4.2), taillightMat, -1.28, 0.44, -0.02, false);
+    trackAndAdd(new THREE.BoxGeometry(0.18, 0.16, 4.2), taillightMat, 1.28, 0.44, -0.02, false);
+    trackAndAdd(new THREE.SphereGeometry(0.95, 14, 10), glassMat, 0, 1.0, 0.18).scale.set(0.88, 0.52, 1.56);
+    // Iconic dual hovering golden halo rings at the rear
+    trackAndAdd(new THREE.TorusGeometry(0.72, 0.09, 8, 22), stripeMat, 0, 1.38, -2.1, false);
+    trackAndAdd(new THREE.TorusGeometry(0.46, 0.06, 8, 18), taillightMat, 0, 1.38, -2.14, false);
+    // Sovereign triple crown wings
+    for (const s of [-1, 1]) {
+      const f = trackAndAdd(new THREE.BoxGeometry(0.14, 0.86, 1.65), stripeMat, s * 1.12, 1.34, -1.78, false);
+      f.rotation.z = s * -0.24;
+    }
+    trackAndAdd(new THREE.BoxGeometry(2.94, 0.09, 0.44), stripeMat, 0, 1.72, -2.14, false);
+    trackAndAdd(new THREE.BoxGeometry(2.4, 0.1, 0.1), headlightMat, 0, 0.56, 2.52, false);
+    trackAndAdd(new THREE.BoxGeometry(2.38, 0.12, 0.1), taillightMat, 0, 0.68, -2.38, false);
   } else {
     // Delivery Pickup: lifted rugged utility truck with cargo bed, bull bar & roof lights!
     trackAndAdd(new THREE.BoxGeometry(2.14, 0.64, 4.56), paintMat, 0, 0.94, 0);
@@ -889,6 +1004,65 @@ export function createLowPolyCar(
     }
   };
 
+  // Dynamic cosmetic & aura mount (rebuilds only when user equips/changes cosmetics — zero per-frame alloc!)
+  const cosmeticMount = new THREE.Group();
+  bodyGroup.add(cosmeticMount);
+  const roofY = isTruck ? 2.12 : isMagma ? 1.94 : isMuscle ? 1.6 : isFormula ? 1.24 : isOmega ? 1.5 : 1.46;
+  const activeRigs: BuiltAccessoryRig[] = [];
+  let appliedCosmeticKey = '';
+  let customGlowColor: number | null = null;
+  const defaultGlowColor = underglowMat.color.getHex();
+  const defaultGlowOpacity = underglowMat.opacity;
+
+  const clearRigs = () => {
+    for (const r of activeRigs) {
+      cosmeticMount.remove(r.group);
+      r.dispose();
+    }
+    activeRigs.length = 0;
+  };
+
+  const applyCosmetics = (cosmetics: EquippedCosmetics) => {
+    const key = `${cosmetics.roof ?? ''}|${cosmetics.rear ?? ''}|${cosmetics.aura ?? ''}|${cosmetics.underglow ?? ''}`;
+    if (key === appliedCosmeticKey) return;
+    appliedCosmeticKey = key;
+    clearRigs();
+
+    const slots: Array<string | null> = [cosmetics.roof, cosmetics.rear, cosmetics.aura];
+    for (const id of slots) {
+      const spec = getAccessorySpec(id);
+      if (!spec) continue;
+      const rig = buildAccessoryRig(spec, roofY);
+      cosmeticMount.add(rig.group);
+      activeRigs.push(rig);
+    }
+
+    const glowSpec = getAccessorySpec(cosmetics.underglow);
+    if (glowSpec) {
+      customGlowColor = glowSpec.primaryColor;
+      underglowMat.color.setHex(glowSpec.primaryColor);
+      underglowMat.opacity = Math.max(0.55, defaultGlowOpacity);
+    } else {
+      customGlowColor = null;
+      underglowMat.color.setHex(defaultGlowColor);
+      underglowMat.opacity = defaultGlowOpacity;
+    }
+  };
+
+  const updateCosmetics = (dt: number, elapsed: number) => {
+    if (activeRigs.length === 0) return;
+    const pulse = 0.94 + Math.sin(elapsed * 5.2) * 0.08;
+    for (let i = 0; i < activeRigs.length; i++) {
+      const rig = activeRigs[i];
+      for (let j = 0; j < rig.orbiters.length; j++) {
+        rig.orbiters[j].rotation.y += dt * (j % 2 === 0 ? 1.8 : -2.4);
+      }
+      for (let j = 0; j < rig.pulsers.length; j++) {
+        rig.pulsers[j].scale.setScalar(pulse);
+      }
+    }
+  };
+
   return {
     root,
     bodyGroup,
@@ -908,10 +1082,16 @@ export function createLowPolyCar(
     shadowMesh,
     underglowMesh,
     underglowMat,
+    get customGlowColor() {
+      return customGlowColor;
+    },
     setGhostMode,
+    applyCosmetics,
+    updateCosmetics,
     rearWheelLocalOffset: wheelZRear,
     rearWheelHalfTrack: halfTrack,
     dispose: () => {
+      clearRigs();
       disposables.forEach((d) => d.dispose());
     },
   };

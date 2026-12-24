@@ -47,6 +47,27 @@ export interface SpeedGate {
   cooldown: number;
 }
 
+export interface BoostPad {
+  id: number;
+  s: number;
+  lateral: number;
+  halfWidth: number;
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  cooldown: number;
+}
+
+export interface TrickRing {
+  id: number;
+  s: number;
+  lateral: number;
+  heightOffset: number;
+  worldPos: THREE.Vector3;
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  cooldown: number;
+}
+
 export interface SkyTrack {
   worldId: WorldId;
   level: number;
@@ -58,6 +79,8 @@ export interface SkyTrack {
   halfWidth: number;
   ramps: StuntRamp[];
   speedGates: SpeedGate[];
+  boostPads: BoostPad[];
+  trickRings: TrickRing[];
   coins: TrackCoin[];
   minimapPoints: ReadonlyArray<{ x: number; z: number }>;
   minimapBounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -94,6 +117,7 @@ const TRACK_ARCHETYPES: ReadonlyArray<string> = [
   'Star Chicane',
   'Canyon Oval',
   'Sky Clover',
+  'Aero Helix',
 ];
 
 function buildLevelControlPoints(
@@ -101,76 +125,82 @@ function buildLevelControlPoints(
   mapSeed: number,
 ): { points: THREE.Vector3[]; styleName: string } {
   const rng = createRng(level * 7919 + mapSeed * 3571 + 1337);
-  const archIndex = Math.abs(level - 1 + mapSeed * 3) % TRACK_ARCHETYPES.length;
+  const archIndex = Math.floor(rng() * TRACK_ARCHETYPES.length);
   const styleName = TRACK_ARCHETYPES[archIndex];
   const mirror = rng() > 0.5 ? -1 : 1;
-  const rotOffset = (rng() - 0.5) * 0.55;
+  const rotOffset = rng() * Math.PI * 2;
   const pointCount = 16;
   const elevPhase = rng() * Math.PI * 2;
+  const wavePhase = rng() * Math.PI * 2;
   const pts: THREE.Vector3[] = [];
 
-  const rawRadii: number[] = [];
+  let rawRadii: number[] = [];
   const rawStretches: Array<{ x: number; z: number; elev: number }> = [];
 
   for (let i = 0; i < pointCount; i++) {
     const t = (i / pointCount) * Math.PI * 2 * mirror;
-    let r = 195;
+    let r = 248;
     let stretchX = 1.0;
     let stretchZ = 1.0;
     let elev = 18;
 
     if (archIndex === 0) {
-      // Grand Sweeper: sweeping asymmetrical wide GP circuit
-      r = 256 + Math.sin(t * 2 + 0.4) * 48 + Math.cos(t * 3 - 0.5) * 30;
-      stretchX = 1.2;
-      stretchZ = 0.9;
+      r = 258 + Math.sin(t * 2 + wavePhase) * 44 + Math.cos(t * 3 - 0.5) * 26;
+      stretchX = 1.18 + (rng() - 0.5) * 0.1;
+      stretchZ = 0.92 + (rng() - 0.5) * 0.1;
       elev = 19 + Math.sin(t * 2 + elevPhase) * 9.5;
     } else if (archIndex === 1) {
-      // Twin Hairpin: long opposing straights capped with dramatic switchbacks
-      r = 244 + Math.cos(t * 2) * 86 + Math.sin(t * 4) * 20;
-      stretchX = 0.86;
+      r = 252 + Math.cos(t * 2 + wavePhase * 0.3) * 74 + Math.sin(t * 4) * 16;
+      stretchX = 0.88;
       stretchZ = 1.24;
-      elev = 21 + Math.cos(t * 2 + elevPhase) * 11;
+      elev = 21 + Math.cos(t * 2 + elevPhase) * 10.5;
     } else if (archIndex === 2) {
-      // Figure-S Bend: snaking fast chicane rhythm around the center
-      r = 258 + Math.sin(t * 3 + 0.2) * 52 + Math.sin(t * 5) * 14;
+      r = 262 + Math.sin(t * 3 + wavePhase) * 48 + Math.sin(t * 5) * 12;
       stretchX = 1.12;
       stretchZ = 0.98;
       elev = 18 + Math.sin(t * 3 + elevPhase) * 8.5;
     } else if (archIndex === 3) {
-      // Star Chicane: sharp alternating five-corner arcade speedway
-      r = 262 + Math.cos(t * 5 + rotOffset) * 38 + Math.sin(t * 2) * 24;
+      r = 266 + Math.cos(t * 5 + rotOffset) * 34 + Math.sin(t * 2 + wavePhase) * 22;
       elev = 20 + Math.sin(t * 4 + elevPhase) * 7.5;
     } else if (archIndex === 4) {
-      // Canyon Oval: ultra-fast banked stadium oval with gentle double kinks
-      r = 276 + Math.cos(t * 2) * 68 + Math.sin(t * 6) * 12;
-      stretchX = 0.82;
-      stretchZ = 1.32;
+      r = 278 + Math.cos(t * 2) * 62 + Math.sin(t * 6 + wavePhase) * 10;
+      stretchX = 0.84;
+      stretchZ = 1.3;
       elev = 22 + Math.sin(t + elevPhase) * 7.5;
-    } else {
-      // Sky Clover: dramatic four-leaf sweeping banked drift arena
-      r = 256 + Math.cos(t * 4) * 52 + Math.sin(t * 2 + rotOffset) * 22;
+    } else if (archIndex === 5) {
+      r = 260 + Math.cos(t * 4 + wavePhase * 0.5) * 44 + Math.sin(t * 2 + rotOffset) * 20;
       elev = 19 + Math.cos(t * 4 + elevPhase) * 9.5;
+    } else {
+      // Aero Helix: asymmetric corkscrew sweepers with long drift S-curves
+      r = 268 + Math.sin(t * 2 + wavePhase) * 56 + Math.cos(t * 4 - wavePhase) * 22;
+      stretchX = 1.16;
+      stretchZ = 1.06;
+      elev = 20 + Math.sin(t * 2 + elevPhase) * 11;
     }
 
-    rawRadii.push(THREE.MathUtils.clamp(r + (rng() - 0.5) * 7, 186, 356) * 1.55);
+    rawRadii.push(THREE.MathUtils.clamp(r + (rng() - 0.5) * 14, 206, 354) * 1.55);
     rawStretches.push({ x: stretchX, z: stretchZ, elev });
   }
 
-  // Smooth adjacent radii so corners never self-pinch or kink the road deck triangles
+  // Dual Laplacian smoothing pass prevents sharp concavity pinches or overlapping road triangles
+  for (let pass = 0; pass < 2; pass++) {
+    rawRadii = rawRadii.map((currR, i) => {
+      const prevR = rawRadii[(i - 1 + pointCount) % pointCount];
+      const nextR = rawRadii[(i + 1) % pointCount];
+      return prevR * 0.22 + currR * 0.56 + nextR * 0.22;
+    });
+  }
+
   for (let i = 0; i < pointCount; i++) {
     const t = (i / pointCount) * Math.PI * 2 * mirror;
-    const prevR = rawRadii[(i - 1 + pointCount) % pointCount];
-    const currR = rawRadii[i];
-    const nextR = rawRadii[(i + 1) % pointCount];
-    const smoothedR = prevR * 0.2 + currR * 0.6 + nextR * 0.2;
+    const smoothedR = rawRadii[i];
     const angle = t + rotOffset;
     const st = rawStretches[i];
     const x = Math.cos(angle) * smoothedR * st.x;
     const z = Math.sin(angle) * smoothedR * st.z;
     const isStartZone = i <= 2 || i >= pointCount - 2;
-    const startFlatten = isStartZone ? 0.18 : 1.0;
-    const y = 18 + (st.elev - 18) * 1.15 * startFlatten;
+    const startFlatten = isStartZone ? 0.16 : 1.0;
+    const y = 18 + (st.elev - 18) * 1.12 * startFlatten;
     pts.push(new THREE.Vector3(x, y, z));
   }
 
@@ -194,7 +224,7 @@ export function createSkyTrack(
   const trackHalfWidth = isCanyonStyle ? 12.6 : 12.2;
   const deckThickness = 2.4;
 
-  // Use classic signature layouts only on Lv.1 seed 1; fresh dramatically distinct archetypes EVERY level after!
+  // Classic signature preview only on very first launch before first race; every race builds a fresh circuit!
   const useSignatureLv1 = level === 1 && mapSeed <= 1;
   const generated = useSignatureLv1
     ? null
@@ -419,10 +449,13 @@ export function createSkyTrack(
   // Keep road stripe scale consistent regardless of generated circuit length
   textures.road.repeat.set(1, Math.max(36, Math.round(totalLength / 42)));
 
-  // MeshLambertMaterial skips expensive PBR IBL cube sampling on 50%+ of screen pixels while keeping shadows & crisp road stripes!
+  // MeshLambertMaterial with slight positive polygonOffset prevents finish strips, shadows & boost pads from Z-fighting!
   const roadMat = new THREE.MeshLambertMaterial({
     map: textures.road,
     color: theme.roadTint,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
   });
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
@@ -753,14 +786,35 @@ export function createSkyTrack(
   });
   disposables.push(cloudPuffGeo, cloudMat);
 
+  // Track-overlap clearance helper so scenery, clouds, islands & monoliths NEVER clip through the road!
+  const minTrackDistSqXZ = (px: number, pz: number): { distSq: number; nearestY: number } => {
+    let bestSq = Infinity;
+    let nearestY = 18;
+    for (let i = 0; i < SAMPLE_COUNT; i++) {
+      const p = samples[i].pos;
+      const dx = px - p.x;
+      const dz = pz - p.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestSq) {
+        bestSq = dSq;
+        nearestY = p.y;
+      }
+    }
+    return { distSq: bestSq, nearestY };
+  };
+
   const cloudLayerAMats: THREE.Matrix4[] = [];
   const cloudLayerBMats: THREE.Matrix4[] = [];
   for (let i = 0; i < 38; i++) {
     const angle = (i / 38) * Math.PI * 2 + rng() * 0.15;
     const radius = 240 + ((i * 113) % 480);
-    const y = i % 3 === 0 ? -24 - ((i * 17) % 36) : 64 + ((i * 23) % 72);
+    let y = i % 3 === 0 ? -24 - ((i * 17) % 36) : 64 + ((i * 23) % 72);
     const bx = Math.cos(angle) * radius + center.x;
     const bz = Math.sin(angle) * radius + center.z;
+    const nearCheck = minTrackDistSqXZ(bx, bz);
+    if (nearCheck.distSq < 58 * 58) {
+      y = y < 25 ? Math.min(y, nearCheck.nearestY - 38) : Math.max(y, nearCheck.nearestY + 46);
+    }
     const puffCount = 3 + (i % 2);
     const target = i % 2 === 0 ? cloudLayerAMats : cloudLayerBMats;
 
@@ -791,8 +845,8 @@ export function createSkyTrack(
   cloudLayerB.computeBoundingSphere();
   group.add(cloudLayerA, cloudLayerB);
 
-  // --- WORLD SCENERY: INSTANCED SKY-ISLANDS / MESAS & TREES / CACTI (4 draw calls total!) ---
-  const islandCount = 8;
+  // --- WORLD SCENERY: INSTANCED SKY-ISLANDS / MESAS & TREES / CACTI (road-safe clearance!) ---
+  const islandCount = 10;
   const islandTopGeo = isCanyonStyle
     ? new THREE.CylinderGeometry(16, 20, 14, 7)
     : new THREE.CylinderGeometry(16, 12, 4, 7);
@@ -819,13 +873,24 @@ export function createSkyTrack(
   const baseMats: THREE.Matrix4[] = [];
   const trunkMats: THREE.Matrix4[] = [];
   const leafMats: THREE.Matrix4[] = [];
+  const minIslandDistSq = (trackHalfWidth + 46) * (trackHalfWidth + 46);
 
   for (let idx = 0; idx < islandCount; idx++) {
     const ang = (idx / islandCount) * Math.PI * 2 + rng() * 0.3;
-    const isInner = idx >= 6;
-    const dist = isInner ? 52 + rng() * 28 : 300 + rng() * 65;
-    const x = center.x + Math.cos(ang) * dist;
-    const z = center.z + Math.sin(ang) * dist;
+    const isInner = idx >= 7;
+    let dist = isInner ? 60 + rng() * 35 : 590 + rng() * 110;
+    let x = center.x + Math.cos(ang) * dist;
+    let z = center.z + Math.sin(ang) * dist;
+    let check = minTrackDistSqXZ(x, z);
+    // Push outward safely if any candidate island gets too close to road geometry
+    if (check.distSq < minIslandDistSq && !isInner) {
+      dist += 140;
+      x = center.x + Math.cos(ang) * dist;
+      z = center.z + Math.sin(ang) * dist;
+      check = minTrackDistSqXZ(x, z);
+    }
+    if (check.distSq < minIslandDistSq) continue;
+
     const y = isCanyonStyle ? -24 + rng() * 10 : isInner ? -16 : -6 + rng() * 18;
     const s = isInner ? 0.92 + rng() * 0.14 : 1.35 + rng() * 0.4;
     const ry = idx * 0.95;
@@ -886,7 +951,7 @@ export function createSkyTrack(
   addInst(trunkGeo, trunkMat, trunkMats);
   addInst(leafGeo, leafMat, leafMats);
 
-  // --- DISTANT SKYLINE / CANYON MONOLITHS (1 instanced draw call for horizon scale!) ---
+  // --- DISTANT SKYLINE / CANYON MONOLITHS (1 instanced draw call, guaranteed clear of road!) ---
   const spireMonolithGeo = isCanyonStyle
     ? new THREE.CylinderGeometry(10, 18, 84, 6)
     : new THREE.BoxGeometry(18, 76, 18);
@@ -896,15 +961,15 @@ export function createSkyTrack(
   });
   disposables.push(spireMonolithGeo, spireMonolithMat);
   const monolithMats: THREE.Matrix4[] = [];
+  const minMonoDistSq = (trackHalfWidth + 68) * (trackHalfWidth + 68);
   for (let i = 0; i < 16; i++) {
     const ang = (i / 16) * Math.PI * 2 + 0.18;
-    const dist = 540 + (i % 3) * 95;
+    const dist = 660 + (i % 3) * 95;
+    const mx = center.x + Math.cos(ang) * dist;
+    const mz = center.z + Math.sin(ang) * dist;
+    if (minTrackDistSqXZ(mx, mz).distSq < minMonoDistSq) continue;
     const scaleH = 0.65 + ((i * 7) % 5) * 0.24;
-    dummy.position.set(
-      center.x + Math.cos(ang) * dist,
-      -26 + scaleH * 16,
-      center.z + Math.sin(ang) * dist,
-    );
+    dummy.position.set(mx, -26 + scaleH * 16, mz);
     dummy.rotation.set(0, i * 0.6, 0);
     dummy.scale.set(1 + (i % 2) * 0.45, scaleH, 1 + ((i + 1) % 2) * 0.35);
     dummy.updateMatrix();
@@ -1043,6 +1108,87 @@ export function createSkyTrack(
       mesh: gateGroup,
       ringMat,
       worldPos: tmpSample.pos.clone(),
+      cooldown: 0,
+    });
+  });
+
+  // --- NITRO FLOOR BOOST PADS (4 glowing turbo strips placed on track!) ---
+  const boostPads: BoostPad[] = [];
+  const padGeo = new THREE.PlaneGeometry(5.6, 7.2);
+  padGeo.rotateX(-Math.PI / 2);
+  disposables.push(padGeo);
+  const padSpecs = [
+    { frac: 0.14 + rng() * 0.03, lat: (rng() > 0.5 ? 1 : -1) * 4.4 },
+    { frac: 0.37 + rng() * 0.03, lat: (rng() > 0.5 ? 1 : -1) * 4.2 },
+    { frac: 0.64 + rng() * 0.03, lat: 0 },
+    { frac: 0.86 + rng() * 0.03, lat: (rng() > 0.5 ? 1 : -1) * 4.4 },
+  ];
+  padSpecs.forEach((ps, idx) => {
+    const padS = wrapS(ps.frac * totalLength);
+    sampleAtS(padS, tmpSample);
+    const pLeft = tmpSample.right.clone().negate();
+    const pBasis = new THREE.Matrix4().makeBasis(pLeft, tmpSample.normal, tmpSample.tangent);
+    const padMat = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    disposables.push(padMat);
+    const padMesh = new THREE.Mesh(padGeo, padMat);
+    padMesh.position
+      .copy(tmpSample.pos)
+      .addScaledVector(tmpSample.right, ps.lat)
+      .addScaledVector(tmpSample.normal, 0.09);
+    padMesh.quaternion.setFromRotationMatrix(pBasis);
+    group.add(padMesh);
+    boostPads.push({
+      id: idx + 1,
+      s: padS,
+      lateral: ps.lat,
+      halfWidth: 3.1,
+      mesh: padMesh,
+      mat: padMat,
+      cooldown: 0,
+    });
+  });
+
+  // --- FLOATING GOLDEN AIR TRICK RINGS (hovering above jump ramp trajectories!) ---
+  const trickRings: TrickRing[] = [];
+  const trickRingGeo = new THREE.TorusGeometry(4.2, 0.34, 8, 22);
+  disposables.push(trickRingGeo);
+  ramps.forEach((r, idx) => {
+    const ringS = wrapS(r.sEnd + 16.5);
+    sampleAtS(ringS, tmpSample);
+    const heightOff = 7.4 + (idx % 2) * 1.1;
+    const pLeft = tmpSample.right.clone().negate();
+    const pBasis = new THREE.Matrix4().makeBasis(pLeft, tmpSample.normal, tmpSample.tangent);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.94,
+    });
+    disposables.push(ringMat);
+    const rMesh = new THREE.Mesh(trickRingGeo, ringMat);
+    const wp = tmpSample.pos
+      .clone()
+      .addScaledVector(tmpSample.right, r.lateralCenter)
+      .addScaledVector(tmpSample.normal, heightOff);
+    rMesh.position.copy(wp);
+    rMesh.quaternion.setFromRotationMatrix(pBasis);
+    group.add(rMesh);
+    trickRings.push({
+      id: idx + 1,
+      s: ringS,
+      lateral: r.lateralCenter,
+      heightOffset: heightOff,
+      worldPos: wp,
+      mesh: rMesh,
+      mat: ringMat,
       cooldown: 0,
     });
   });
@@ -1299,6 +1445,13 @@ export function createSkyTrack(
     for (const g of speedGates) {
       g.cooldown = 0;
     }
+    for (const p of boostPads) {
+      p.cooldown = 0;
+    }
+    for (const tr of trickRings) {
+      tr.cooldown = 0;
+      tr.mesh.scale.setScalar(1);
+    }
   };
 
   // Pre-bake lightweight minimap polyline & bounding box ONCE on track build (zero per-frame math!)
@@ -1329,6 +1482,8 @@ export function createSkyTrack(
     halfWidth: trackHalfWidth,
     ramps,
     speedGates,
+    boostPads,
+    trickRings,
     coins,
     minimapPoints,
     minimapBounds,

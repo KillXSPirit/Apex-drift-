@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { BookOpen, Car, Check, Cloud, CloudOff, CloudRain, Coins, Home, Moon, Music, Play, RotateCcw, ShoppingBag, Shuffle, SlidersHorizontal, Sun, Sunset, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Car, Check, Cloud, CloudOff, CloudRain, Coins, Flame, Home, Moon, Music, Play, RotateCcw, ShoppingBag, Shuffle, Skull, SlidersHorizontal, Sun, Sunset, Target, Volume2, VolumeX } from 'lucide-react';
 import { AbilityButton, AbilityButtonHandle } from './components/AbilityButton';
 import { CarDashboardBox, CarDashboardHandle } from './components/CarDashboardBox';
 import { CloudSavePanel, CloudSyncStatus } from './components/CloudSavePanel';
@@ -153,8 +153,20 @@ const INITIAL_HUD: HudSnapshot = {
     trackCoins: 0,
     takedownCoins: 0,
     trickCoins: 0,
+    bossBonus: 0,
+    streakBonus: 0,
     totalEarned: 0,
   },
+  isBossRace: false,
+  bossName: '',
+  bossPosition: 1,
+  winStreak: 0,
+  nearMissCount: 0,
+  feverActive: false,
+  feverCharge: 0,
+  activeChallengeTitle: '',
+  activeChallengeProgress: '',
+  activeChallengeDone: false,
 };
 
 function ordinal(n: number): string {
@@ -722,6 +734,59 @@ export default function App() {
         </div>
       )}
 
+      {/* Compact Boss Duel / Fever Overdrive / Live Bounty Status Row */}
+      {hud.phase === 'racing' && !controlEditorOpen && (
+        <div className="safe-top safe-x pointer-events-none fixed inset-x-0 top-11 z-20 flex flex-wrap items-center justify-center gap-1.5 pt-1 sm:top-14 sm:gap-2">
+          {hud.isBossRace && (
+            <div className="flex items-center gap-1.5 rounded-xl bg-rose-950/88 px-2.5 py-1 text-[10px] font-extrabold tracking-wider text-rose-100 ring-1 ring-rose-400/65 shadow-lg sm:text-[11px]">
+              <Skull className="h-3.5 w-3.5 text-rose-300" />
+              <span className="font-display text-amber-300">{hud.bossName || 'APEX BOSS'}</span>
+              <span className="text-white/40">·</span>
+              <span className={hud.bossPosition <= hud.position ? 'text-rose-300' : 'text-emerald-300'}>
+                {hud.bossPosition <= hud.position ? `P${hud.bossPosition} AHEAD` : 'BEHIND'}
+              </span>
+              <span className="hidden text-white/40 sm:inline">·</span>
+              <span className="hidden text-amber-200 sm:inline">3 LAPS</span>
+            </div>
+          )}
+
+          <div
+            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[10px] font-extrabold tracking-wider ring-1 shadow-md sm:text-[11px] ${
+              hud.feverActive
+                ? 'bg-amber-500/28 text-amber-200 ring-amber-300/80'
+                : 'bg-slate-950/76 text-slate-200 ring-white/15'
+            }`}
+          >
+            <Flame className={`h-3.5 w-3.5 ${hud.feverActive ? 'text-amber-300' : 'text-orange-400'}`} />
+            <span className="font-display">{hud.feverActive ? 'FEVER 1.5×' : 'FEVER'}</span>
+            <div className="h-1.5 w-12 overflow-hidden rounded-full bg-white/15 sm:w-16">
+              <div
+                className={`h-full rounded-full transition-[width] duration-100 ${
+                  hud.feverActive ? 'bg-amber-300' : 'bg-gradient-to-r from-orange-400 to-amber-300'
+                }`}
+                style={{ width: `${hud.feverActive ? 100 : Math.round(hud.feverCharge * 100)}%` }}
+              />
+            </div>
+          </div>
+
+          {hud.activeChallengeTitle && (
+            <div
+              className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[10px] font-extrabold tracking-wide ring-1 shadow-md sm:text-[11px] ${
+                hud.activeChallengeDone
+                  ? 'bg-emerald-500/25 text-emerald-200 ring-emerald-400/60'
+                  : 'bg-slate-950/76 text-sky-100 ring-sky-400/25'
+              }`}
+            >
+              <Target className={`h-3.5 w-3.5 ${hud.activeChallengeDone ? 'text-emerald-300' : 'text-sky-300'}`} />
+              <span>{hud.activeChallengeTitle}</span>
+              <span className="font-display tabular-nums text-amber-300">
+                {hud.activeChallengeDone ? 'DONE +75' : hud.activeChallengeProgress}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Active Race Side-by-Side Interactive Steering Wheel + Brake/Ability + Custom Car MPH Dashboard */}
       {hud.phase === 'racing' && !controlEditorOpen && (
         <div className="safe-bottom safe-x pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-center gap-2 pb-1 sm:gap-4 sm:pb-2">
@@ -796,9 +861,17 @@ export default function App() {
               <div className="flex items-center gap-1.5 rounded-xl bg-slate-950/78 px-2.5 py-1.5 text-amber-300 ring-1 ring-amber-400/35 sm:gap-2 sm:rounded-2xl sm:px-3.5 sm:py-2">
                 <Coins className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 <span className="font-display tabular-nums text-sm font-extrabold leading-none sm:text-base">
-                  {hud.totalCoins}
+                  {hud.totalCoins.toLocaleString()}
                 </span>
               </div>
+              {hud.winStreak >= 2 && (
+                <div className="flex items-center gap-1 rounded-xl bg-orange-500/22 px-2 py-1.5 text-amber-200 ring-1 ring-amber-400/45 sm:rounded-2xl sm:px-3 sm:py-2">
+                  <Flame className="h-3.5 w-3.5 text-orange-300" />
+                  <span className="font-display tabular-nums text-xs font-extrabold leading-none sm:text-sm">
+                    {hud.winStreak}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
@@ -907,10 +980,16 @@ export default function App() {
               Apex <span className="text-amber-300">Drift</span>
             </h1>
             <p
-              className="mt-2 max-w-sm px-2 text-xs font-semibold text-white/95 sm:text-base"
+              className="mt-2 flex flex-wrap items-center justify-center gap-1.5 px-2 text-xs font-semibold text-white/95 sm:text-base"
               style={{ textShadow: '0 2px 12px rgba(15, 23, 42, 0.65)' }}
             >
-              Lv.{hud.level} · {hud.levelThemeName} · {hud.trackStyleName}
+              <span>Lv.{hud.level} · {hud.levelThemeName} · {hud.trackStyleName}</span>
+              {hud.level >= 5 && hud.level % 5 === 0 && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-rose-600/90 px-2 py-0.5 font-display text-[10px] font-extrabold tracking-wider text-white ring-1 ring-amber-300/70 shadow">
+                  <Skull className="h-3 w-3 text-amber-300" />
+                  BOSS · 3 LAPS
+                </span>
+              )}
             </p>
           </div>
 
@@ -995,7 +1074,7 @@ export default function App() {
               className="text-xs font-semibold tracking-wide text-white/90"
               style={{ textShadow: '0 2px 8px rgba(15, 23, 42, 0.7)' }}
             >
-              14 cars · Drivers &amp; crates · 6 tricks · 8 glitches
+              15 cars · Boss every 5 Lv. · Boost pads &amp; Air rings
               {hud.bestTime !== null ? ` · Best ${formatTime(hud.bestTime)}` : ''}
               {hud.bestDriftScore > 0 ? ` · Best Drift ${hud.bestDriftScore.toLocaleString()}` : ''}
             </div>
@@ -1104,6 +1183,8 @@ export default function App() {
               <span>Track +{Math.max(0, hud.rewards.trackCoins)}</span>
               {hud.rewards.takedownCoins > 0 && <span>KO +{hud.rewards.takedownCoins}</span>}
               {hud.rewards.trickCoins > 0 && <span>Tricks +{hud.rewards.trickCoins}</span>}
+              {hud.rewards.bossBonus > 0 && <span className="text-rose-300">Boss +{hud.rewards.bossBonus}</span>}
+              {hud.rewards.streakBonus > 0 && <span className="text-amber-300">Streak +{hud.rewards.streakBonus}</span>}
               {hud.raceDriftScore > 0 && (
                 <span className="text-sky-300">
                   Drift {hud.raceDriftScore.toLocaleString()}

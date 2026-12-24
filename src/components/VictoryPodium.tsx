@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Car, Coins, Crown, Home, Play, Sparkles, Trophy } from 'lucide-react';
+import { Car, Coins, Crown, Flame, Home, Play, Skull, Sparkles, Trophy } from 'lucide-react';
 import { getDriverCharacter } from '../game/characters';
 import {
   EquippedCosmetics,
@@ -155,7 +155,7 @@ export const VictoryPodium: React.FC<VictoryPodiumProps> = ({
         {/* Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span
                 className="inline-flex items-center rounded-lg border px-2 py-0.5 font-display text-[10px] font-extrabold tracking-[0.14em]"
                 style={{
@@ -177,6 +177,18 @@ export const VictoryPodium: React.FC<VictoryPodiumProps> = ({
                 >
                   <Sparkles className="h-3 w-3" />
                   {winFx.name}
+                </span>
+              )}
+              {rewards.bossBonus > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 px-2 py-0.5 font-display text-[10px] font-extrabold tracking-wide text-rose-300 ring-1 ring-rose-400/45">
+                  <Skull className="h-3 w-3" />
+                  BOSS +{rewards.bossBonus}
+                </span>
+              )}
+              {rewards.streakBonus > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-0.5 font-display text-[10px] font-extrabold tracking-wide text-amber-300 ring-1 ring-amber-400/45">
+                  <Flame className="h-3 w-3" />
+                  STREAK +{rewards.streakBonus}
                 </span>
               )}
             </div>
@@ -341,6 +353,15 @@ export const VictoryPodium: React.FC<VictoryPodiumProps> = ({
             </span>
           </div>
         </div>
+        {(rewards.bossBonus > 0 || rewards.streakBonus > 0 || rewards.trackCoins > 0 || rewards.trickCoins > 0) && (
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-bold text-slate-300">
+            {rewards.trackCoins > 0 && <span>Track +{rewards.trackCoins}</span>}
+            {rewards.trickCoins > 0 && <span className="text-cyan-300">Tricks +{rewards.trickCoins}</span>}
+            {rewards.takedownCoins > 0 && <span className="text-orange-300">KO +{rewards.takedownCoins}</span>}
+            {rewards.bossBonus > 0 && <span className="text-rose-300">Boss Bounty +{rewards.bossBonus}</span>}
+            {rewards.streakBonus > 0 && <span className="text-amber-300">Win Streak +{rewards.streakBonus}</span>}
+          </div>
+        )}
 
         {/* Actions */}
         <div className="mt-4 flex items-center gap-2">

@@ -127,8 +127,9 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
   const isUnlocked = unlockedCarIds.includes(spec.id);
   const isEquipped = equippedCarId === spec.id;
   const levelMet = playerLevel >= spec.unlockLevel;
+  const ownerLocked = Boolean(spec.ownerExclusive) && !isUnlocked;
   const canAfford = totalCoins >= spec.price;
-  const canBuy = levelMet && canAfford;
+  const canBuy = !ownerLocked && levelMet && canAfford;
 
   const custom: CarCustomization = carCustomizations[spec.id] ?? DEFAULT_CAR_CUSTOMIZATION;
   const effectiveStats = computeEffectiveCarStats(spec, custom);
@@ -231,13 +232,14 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
 
       {/* Bottom Showroom Selector & Customization Drawer */}
       <div className="pointer-events-auto mx-auto w-full max-w-3xl rounded-3xl bg-[#091022]/92 p-3.5 text-white shadow-2xl ring-1 ring-white/15 sm:p-4">
-        {/* Scrollable Car Selector Strip (exact 14 existing cars) */}
+        {/* Scrollable Car Selector Strip (15 cars) */}
         <div className="flex gap-1.5 overflow-x-auto pb-1.5 sm:gap-2" style={{ scrollbarWidth: 'none' }}>
           {CAR_CATALOG.map((car) => {
             const active = car.id === selectedCarId;
             const owned = unlockedCarIds.includes(car.id);
             const eq = equippedCarId === car.id;
-            const lockedByLevel = !owned && playerLevel < car.unlockLevel;
+            const lockedByOwner = !owned && Boolean(car.ownerExclusive);
+            const lockedByLevel = !owned && !lockedByOwner && playerLevel < car.unlockLevel;
             const customPaint = carCustomizations[car.id]?.paintHex;
             return (
               <button
@@ -277,9 +279,11 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
                     ? 'Equipped'
                     : owned
                       ? 'Owned'
-                      : lockedByLevel
-                        ? `Lv.${car.unlockLevel} · ${car.price}`
-                        : `${car.price} coins`}
+                      : lockedByOwner
+                        ? 'Owner Only'
+                        : lockedByLevel
+                          ? `Lv.${car.unlockLevel} · ${car.price}`
+                          : `${car.price} coins`}
                 </span>
               </button>
             );
@@ -638,11 +642,13 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
                 }`}
               >
                 {canBuy ? <Coins className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                {!levelMet
-                  ? `LV. ${spec.unlockLevel}`
-                  : canAfford
-                    ? `BUY · ${spec.price}`
-                    : `NEED ${spec.price - totalCoins}`}
+                {ownerLocked
+                  ? 'OWNER ONLY'
+                  : !levelMet
+                    ? `LV. ${spec.unlockLevel}`
+                    : canAfford
+                      ? `BUY · ${spec.price}`
+                      : `NEED ${spec.price - totalCoins}`}
               </button>
             )}
           </div>

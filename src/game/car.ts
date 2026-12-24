@@ -24,6 +24,7 @@ export interface CarVisual {
   underglowMat: THREE.MeshBasicMaterial;
   customGlowColor: number | null;
   setGhostMode: (active: boolean) => void;
+  setBossMode: (active: boolean) => void;
   applyCosmetics: (cosmetics: EquippedCosmetics) => void;
   applyCustomization: (custom?: CarCustomization) => void;
   updateCosmetics: (dt: number, elapsed: number) => void;
@@ -57,31 +58,36 @@ export function createLowPolyCar(
   const isNebula = carId === 'nebula-phantom';
   const isChrono = carId === 'chrono-hyperion';
   const isOmega = carId === 'omega-sovereign';
+  const isMonarch = carId === 'apex-monarch';
 
   const isHyperGloss =
-    isStarlight || isAurora || isRonin || isCelestial || isPhantom || isNebula || isChrono || isOmega;
-  const paintRoughness = isCelestial || isOmega
-    ? 0.07
-    : isAurora || isRonin || isNebula || isChrono
-      ? 0.1
-      : isStarlight || isPhantom
-        ? 0.14
-        : isCyber || isFormula
-          ? 0.18
-          : isTruck || isMagma
-            ? 0.38
-            : 0.24;
-  const paintMetalness = isCelestial || isOmega
-    ? 0.88
-    : isRonin || isStarlight || isNebula || isChrono
-      ? 0.74
-      : isPhantom || isAurora
-        ? 0.62
-        : isCyber || isFormula
-          ? 0.52
-          : isTruck || isMagma
-            ? 0.22
-            : 0.35;
+    isStarlight || isAurora || isRonin || isCelestial || isPhantom || isNebula || isChrono || isOmega || isMonarch;
+  const paintRoughness = isMonarch
+    ? 0.05
+    : isCelestial || isOmega
+      ? 0.07
+      : isAurora || isRonin || isNebula || isChrono
+        ? 0.1
+        : isStarlight || isPhantom
+          ? 0.14
+          : isCyber || isFormula
+            ? 0.18
+            : isTruck || isMagma
+              ? 0.38
+              : 0.24;
+  const paintMetalness = isMonarch
+    ? 0.92
+    : isCelestial || isOmega
+      ? 0.88
+      : isRonin || isStarlight || isNebula || isChrono
+        ? 0.74
+        : isPhantom || isAurora
+          ? 0.62
+          : isCyber || isFormula
+            ? 0.52
+            : isTruck || isMagma
+              ? 0.22
+              : 0.35;
   // Player & garage showcase keep rich clearcoat PhysicalMaterial; rivals use glossy StandardMaterial for faster frame times!
   const paintMat = isRival
     ? new THREE.MeshStandardMaterial({
@@ -100,9 +106,9 @@ export function createLowPolyCar(
       });
   const stripeMat = new THREE.MeshStandardMaterial({
     color: stripeHex,
-    roughness: isCelestial || isRonin || isStarlight ? 0.16 : isAurora || isPhantom ? 0.2 : 0.28,
-    metalness: isCelestial || isRonin || isStarlight ? 0.88 : isAurora || isPhantom ? 0.45 : 0.14,
-    emissive: isOmega
+    roughness: isMonarch || isCelestial || isRonin || isStarlight ? 0.14 : isAurora || isPhantom ? 0.2 : 0.28,
+    metalness: isMonarch || isCelestial || isRonin || isStarlight ? 0.9 : isAurora || isPhantom ? 0.45 : 0.14,
+    emissive: isMonarch || isOmega
       ? 0xfde047
       : isChrono
         ? 0x2dd4bf
@@ -121,17 +127,19 @@ export function createLowPolyCar(
                     : isStarlight
                       ? 0xf59e0b
                       : 0x000000,
-    emissiveIntensity: isOmega || isCelestial
-      ? 0.68
-      : isNebula || isChrono
-        ? 0.56
-        : isMagma
-          ? 0.65
-          : isPhantom || isAurora || isRonin
-            ? 0.42
-            : isStarlight
-              ? 0.25
-              : 0,
+    emissiveIntensity: isMonarch
+      ? 0.82
+      : isOmega || isCelestial
+        ? 0.68
+        : isNebula || isChrono
+          ? 0.56
+          : isMagma
+            ? 0.65
+            : isPhantom || isAurora || isRonin
+              ? 0.42
+              : isStarlight
+                ? 0.25
+                : 0,
   });
   const darkTrimMat = new THREE.MeshStandardMaterial({
     color: isFormula || isPhantom || isMagma ? 0x090d16 : 0x0f172a,
@@ -176,7 +184,7 @@ export function createLowPolyCar(
     metalness: 0.02,
   });
   const rimMat = new THREE.MeshStandardMaterial({
-    color: isOmega || isCelestial || isRonin || isStarlight
+    color: isMonarch || isOmega || isCelestial || isRonin || isStarlight
       ? 0xfacc15
       : isNebula
         ? 0xe879f9
@@ -199,7 +207,7 @@ export function createLowPolyCar(
     metalness: 0.92,
   });
   const headlightMat = new THREE.MeshStandardMaterial({
-    color: isOmega || isCelestial
+    color: isMonarch || isOmega || isCelestial
       ? 0xfef08a
       : isNebula
         ? 0xf5d0fe
@@ -218,7 +226,7 @@ export function createLowPolyCar(
                     : isCyber
                       ? 0xe0f2fe
                       : 0xfef9c3,
-    emissive: isOmega || isCelestial
+    emissive: isMonarch || isOmega || isCelestial
       ? 0xfde047
       : isNebula
         ? 0xe879f9
@@ -241,57 +249,61 @@ export function createLowPolyCar(
     roughness: 0.18,
   });
   const taillightMat = new THREE.MeshStandardMaterial({
-    color: isOmega
-      ? 0xf43f5e
-      : isNebula
-        ? 0xf472b6
-        : isChrono
-          ? 0x5eead4
-          : isCelestial
-            ? 0xfde047
-            : isPhantom
-              ? 0x5eead4
-              : isAurora
-                ? 0x38bdf8
-                : isMagma
-                  ? 0xfb923c
-                  : isRonin
-                    ? 0xfacc15
-                    : isStarlight
-                      ? 0xe879f9
-                      : isCyber
-                        ? 0x22d3ee
-                        : isFormula
-                          ? 0xfde047
-                          : 0xff1e42,
-    emissive: isOmega
-      ? 0xe11d48
-      : isNebula
-        ? 0xe879f9
-        : isChrono
-          ? 0x2dd4bf
-          : isCelestial
-            ? 0xf59e0b
-            : isPhantom
-              ? 0x14b8a6
-              : isAurora
-                ? 0x06b6d4
-                : isMagma
-                  ? 0xea580c
-                  : isRonin
-                    ? 0xf59e0b
-                    : isStarlight
-                      ? 0xc084fc
-                      : isCyber
-                        ? 0x22d3ee
-                        : isFormula
-                          ? 0xf43f5e
-                          : 0xff1e42,
+    color: isMonarch
+      ? 0xfacc15
+      : isOmega
+        ? 0xf43f5e
+        : isNebula
+          ? 0xf472b6
+          : isChrono
+            ? 0x5eead4
+            : isCelestial
+              ? 0xfde047
+              : isPhantom
+                ? 0x5eead4
+                : isAurora
+                  ? 0x38bdf8
+                  : isMagma
+                    ? 0xfb923c
+                    : isRonin
+                      ? 0xfacc15
+                      : isStarlight
+                        ? 0xe879f9
+                        : isCyber
+                          ? 0x22d3ee
+                          : isFormula
+                            ? 0xfde047
+                            : 0xff1e42,
+    emissive: isMonarch
+      ? 0xf59e0b
+      : isOmega
+        ? 0xe11d48
+        : isNebula
+          ? 0xe879f9
+          : isChrono
+            ? 0x2dd4bf
+            : isCelestial
+              ? 0xf59e0b
+              : isPhantom
+                ? 0x14b8a6
+                : isAurora
+                  ? 0x06b6d4
+                  : isMagma
+                    ? 0xea580c
+                    : isRonin
+                      ? 0xf59e0b
+                      : isStarlight
+                        ? 0xc084fc
+                        : isCyber
+                          ? 0x22d3ee
+                          : isFormula
+                            ? 0xf43f5e
+                            : 0xff1e42,
     emissiveIntensity: isHyperGloss || isMagma ? 1.9 : 1.25,
     roughness: 0.18,
   });
   const exhaustMat = new THREE.MeshStandardMaterial({
-    color: isCelestial || isRonin ? 0xf59e0b : 0x64748b,
+    color: isMonarch || isCelestial || isRonin ? 0xf59e0b : 0x64748b,
     roughness: 0.24,
     metalness: 0.92,
   });
@@ -816,6 +828,52 @@ export function createLowPolyCar(
     trackAndAdd(new THREE.BoxGeometry(2.94, 0.09, 0.44), stripeMat, 0, 1.72, -2.14, false);
     trackAndAdd(new THREE.BoxGeometry(2.4, 0.1, 0.1), headlightMat, 0, 0.56, 2.52, false);
     trackAndAdd(new THREE.BoxGeometry(2.38, 0.12, 0.1), taillightMat, 0, 0.68, -2.38, false);
+  } else if (carId === 'apex-monarch') {
+    // Owner-Exclusive Apex Monarch: Obsidian & brushed imperial gold wedge with floating golden crown reactor!
+    const mShape = new THREE.Shape();
+    mShape.moveTo(-2.46, 0);
+    mShape.lineTo(2.62, 0);
+    mShape.lineTo(2.26, 0.32);
+    mShape.lineTo(0.92, 0.68);
+    mShape.lineTo(-0.98, 0.78);
+    mShape.lineTo(-2.38, 0.52);
+    mShape.closePath();
+    const mGeo = new THREE.ExtrudeGeometry(mShape, {
+      depth: 2.38,
+      bevelEnabled: true,
+      bevelSize: 0.09,
+      bevelThickness: 0.09,
+      bevelSegments: 2,
+    });
+    mGeo.translate(0, 0, -1.19);
+    mGeo.rotateY(Math.PI / 2);
+    trackAndAdd(mGeo, paintMat, 0, 0.32, 0);
+
+    // Wide imperial gold ground-effect blades & sculpted front crown splitter
+    trackAndAdd(new THREE.BoxGeometry(2.74, 0.09, 5.0), darkTrimMat, 0, 0.25, 0.04, false);
+    trackAndAdd(new THREE.BoxGeometry(2.66, 0.07, 0.32), stripeMat, 0, 0.33, 2.48, false);
+    trackAndAdd(new THREE.BoxGeometry(0.18, 0.14, 4.42), stripeMat, -1.32, 0.38, 0, false);
+    trackAndAdd(new THREE.BoxGeometry(0.18, 0.14, 4.42), stripeMat, 1.32, 0.38, 0, false);
+    // Gold central spine + panoramic armored canopy
+    trackAndAdd(new THREE.BoxGeometry(0.36, 0.08, 4.78), stripeMat, 0, 1.1, -0.02, false);
+    trackAndAdd(new THREE.SphereGeometry(0.96, 14, 10), glassMat, 0, 1.0, 0.16).scale.set(0.9, 0.5, 1.62);
+    // Triple imperial golden crown rings at rear
+    trackAndAdd(new THREE.TorusGeometry(0.76, 0.09, 8, 24), stripeMat, 0, 1.42, -2.14, false);
+    trackAndAdd(new THREE.TorusGeometry(0.5, 0.065, 8, 18), amberMat, 0, 1.42, -2.18, false);
+    trackAndAdd(new THREE.OctahedronGeometry(0.24, 0), headlightMat, 0, 1.42, -2.16, false);
+    // Swept monarch golden wings + V-fins
+    for (const s of [-1, 1]) {
+      const f = trackAndAdd(new THREE.BoxGeometry(0.16, 0.92, 1.78), stripeMat, s * 1.16, 1.36, -1.8, false);
+      f.rotation.z = s * -0.26;
+      const canard = trackAndAdd(new THREE.BoxGeometry(0.38, 0.09, 0.58), stripeMat, s * 1.24, 0.52, 1.88, false);
+      canard.rotation.z = s * 0.22;
+    }
+    trackAndAdd(new THREE.BoxGeometry(3.04, 0.09, 0.48), stripeMat, 0, 1.78, -2.16, false);
+    // Glowing golden blade headlights & twin quad taillights
+    trackAndAdd(new THREE.BoxGeometry(0.95, 0.11, 0.1), headlightMat, -0.74, 0.56, 2.54, false);
+    trackAndAdd(new THREE.BoxGeometry(0.95, 0.11, 0.1), headlightMat, 0.74, 0.56, 2.54, false);
+    trackAndAdd(new THREE.BoxGeometry(2.44, 0.12, 0.1), taillightMat, 0, 0.68, -2.42, false);
+    trackAndAdd(new THREE.BoxGeometry(2.14, 0.08, 0.1), amberMat, 0, 0.84, -2.42, false);
   } else {
     // Delivery Pickup: lifted rugged utility truck with cargo bed, bull bar & roof lights!
     trackAndAdd(new THREE.BoxGeometry(2.14, 0.64, 4.56), paintMat, 0, 0.94, 0);
@@ -865,7 +923,7 @@ export function createLowPolyCar(
   innerFlameGeo.translate(0, 0, -0.58);
 
   const outerMat = new THREE.MeshBasicMaterial({
-    color: isOmega || isCelestial
+    color: isMonarch || isOmega || isCelestial
       ? 0xfde047
       : isNebula
         ? 0xe879f9
@@ -888,17 +946,19 @@ export function createLowPolyCar(
     depthWrite: false,
   });
   const innerMat = new THREE.MeshBasicMaterial({
-    color: isOmega
-      ? 0xf43f5e
-      : isNebula
-        ? 0x67e8f9
-        : isChrono
-          ? 0xfde047
-          : isCelestial || isRonin || isStarlight
-            ? 0xfacc15
-            : isPhantom
-              ? 0x99f6e4
-              : 0xf97316,
+    color: isMonarch
+      ? 0xffffff
+      : isOmega
+        ? 0xf43f5e
+        : isNebula
+          ? 0x67e8f9
+          : isChrono
+            ? 0xfde047
+            : isCelestial || isRonin || isStarlight
+              ? 0xfacc15
+              : isPhantom
+                ? 0x99f6e4
+                : 0xf97316,
     transparent: true,
     opacity: 0.97,
     blending: THREE.AdditiveBlending,
@@ -933,7 +993,7 @@ export function createLowPolyCar(
     const rim = new THREE.Mesh(rimGeo, rimMat);
     tire.add(rim);
     if (isRear) {
-      tire.scale.set(isMuscle || isFormula || isRonin || isCelestial ? 1.26 : 1.14, 1.04, 1.04);
+      tire.scale.set(isMuscle || isFormula || isRonin || isCelestial || isMonarch ? 1.26 : 1.14, 1.04, 1.04);
     }
     tire.castShadow = true;
     return tire;
@@ -941,15 +1001,15 @@ export function createLowPolyCar(
 
   const halfTrack = isLifted
     ? 1.18
-    : isFormula || isRonin || isCelestial
-      ? 1.22
+    : isFormula || isRonin || isCelestial || isMonarch
+      ? 1.24
       : isStarlight || isAurora || isPhantom
         ? 1.16
         : isMuscle
           ? 1.12
           : 1.05;
-  const wheelZFront = isLifted ? 1.44 : isFormula || isCelestial || isAurora ? 1.44 : 1.26;
-  const wheelZRear = isLifted ? -1.42 : isFormula || isCelestial || isAurora ? -1.42 : -1.26;
+  const wheelZFront = isLifted ? 1.44 : isFormula || isCelestial || isAurora || isMonarch ? 1.46 : 1.26;
+  const wheelZRear = isLifted ? -1.42 : isFormula || isCelestial || isAurora || isMonarch ? -1.44 : -1.26;
 
   const frontLeftPivot = new THREE.Group();
   frontLeftPivot.position.set(-halfTrack, wheelRad, wheelZFront);
@@ -988,7 +1048,7 @@ export function createLowPolyCar(
   glowGeo.rotateX(-Math.PI / 2);
   const underglowMat = new THREE.MeshBasicMaterial({
     map: shadowTexture,
-    color: isOmega || isCelestial
+    color: isMonarch || isOmega || isCelestial
       ? 0xfde047
       : isNebula
         ? 0xe879f9
@@ -1008,7 +1068,7 @@ export function createLowPolyCar(
                       ? 0x22d3ee
                       : 0x38bdf8,
     transparent: true,
-    opacity: isHyperGloss || isMagma || isCyber ? 0.38 : 0.0,
+    opacity: isHyperGloss || isMagma || isCyber ? 0.42 : 0.0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -1061,9 +1121,49 @@ export function createLowPolyCar(
     }
   };
 
+  let bossActive = false;
+  const bossCrownGroup = new THREE.Group();
+  const bossRingGeo = new THREE.TorusGeometry(0.95, 0.08, 8, 22);
+  bossRingGeo.rotateX(Math.PI / 2);
+  const bossRingMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.94 });
+  const bossRing = new THREE.Mesh(bossRingGeo, bossRingMat);
+  bossRing.position.set(0, 2.35, 0);
+  const bossSpikeGeo = new THREE.ConeGeometry(0.22, 0.72, 4);
+  const bossSpikeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const bossSpikeL = new THREE.Mesh(bossSpikeGeo, bossSpikeMat);
+  bossSpikeL.position.set(-0.55, 2.55, 0);
+  bossSpikeL.rotation.z = 0.28;
+  const bossSpikeC = new THREE.Mesh(bossSpikeGeo, bossSpikeMat);
+  bossSpikeC.position.set(0, 2.75, 0);
+  bossSpikeC.scale.set(1.2, 1.3, 1.2);
+  const bossSpikeR = new THREE.Mesh(bossSpikeGeo, bossSpikeMat);
+  bossSpikeR.position.set(0.55, 2.55, 0);
+  bossSpikeR.rotation.z = -0.28;
+  bossCrownGroup.add(bossRing, bossSpikeL, bossSpikeC, bossSpikeR);
+  bossCrownGroup.visible = false;
+  bodyGroup.add(bossCrownGroup);
+  disposables.push(bossRingGeo, bossRingMat, bossSpikeGeo, bossSpikeMat);
+
+  const setBossMode = (active: boolean) => {
+    if (active === bossActive) return;
+    bossActive = active;
+    bossCrownGroup.visible = active;
+    if (active) {
+      paintMat.color.setHex(0x181024);
+      stripeMat.color.setHex(0xf43f5e);
+      stripeMat.emissive.setHex(0xf43f5e);
+      stripeMat.emissiveIntensity = 0.78;
+      rimMat.color.setHex(0xfacc15);
+    } else {
+      paintMat.color.copy(savedColor);
+      stripeMat.color.setHex(stripeHex);
+      rimMat.color.setHex(factoryRimHex);
+    }
+  };
+
   // Optional aftermarket carbon / tall GT spoiler mount for Garage customization
   const customWingGroup = new THREE.Group();
-  const wingZ = isLifted ? -1.96 : isFormula || isCelestial || isOmega ? -2.02 : -1.92;
+  const wingZ = isLifted ? -1.96 : isFormula || isCelestial || isOmega || isMonarch ? -2.04 : -1.92;
   const wingBaseY = isTruck ? 1.28 : isMagma ? 1.2 : isFormula ? 1.38 : 1.04;
   const cStrutGeo = new THREE.BoxGeometry(0.11, 0.56, 0.3);
   const cBladeGeo = new THREE.BoxGeometry(2.58, 0.1, 0.56);
@@ -1187,6 +1287,10 @@ export function createLowPolyCar(
   };
 
   const updateCosmetics = (dt: number, elapsed: number) => {
+    if (bossActive) {
+      bossCrownGroup.rotation.y = elapsed * 2.2;
+      bossCrownGroup.position.y = Math.sin(elapsed * 4.5) * 0.12;
+    }
     if (activeRigs.length === 0) return;
     const pulse = 0.94 + Math.sin(elapsed * 6.0) * 0.12;
     for (let i = 0; i < activeRigs.length; i++) {
@@ -1223,6 +1327,7 @@ export function createLowPolyCar(
       return customGlowColor;
     },
     setGhostMode,
+    setBossMode,
     applyCosmetics,
     applyCustomization,
     updateCosmetics,

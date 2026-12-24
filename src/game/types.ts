@@ -18,7 +18,8 @@ export type CarId =
   | 'celestial-apex'
   | 'nebula-phantom'
   | 'chrono-hyperion'
-  | 'omega-sovereign';
+  | 'omega-sovereign'
+  | 'apex-monarch';
 
 export type AssistLevel = 'low' | 'medium' | 'high';
 export type SteerSensitivity = 'relaxed' | 'normal' | 'sharp';
@@ -594,6 +595,7 @@ export interface CarSpec {
     drift: number;
     boost: number;
   };
+  ownerExclusive?: boolean;
   ability: CarAbilitySpec;
 }
 
@@ -880,6 +882,16 @@ export interface TelemetryFrame {
   driftBonusTag: string;
   bestDriftScore: number;
   handbrakeActive: boolean;
+  feverCharge: number;
+  feverActive: boolean;
+  feverRemainingSec: number;
+  isBossRace: boolean;
+  bossName: string;
+  bossAhead: boolean;
+  bossGapMeters: number;
+  challengeTitle: string;
+  challengeProgress: string;
+  challengeDone: boolean;
 }
 
 export interface RaceRewards {
@@ -887,6 +899,8 @@ export interface RaceRewards {
   trackCoins: number;
   takedownCoins: number;
   trickCoins: number;
+  bossBonus: number;
+  streakBonus: number;
   totalEarned: number;
 }
 
@@ -1069,6 +1083,16 @@ export interface HudSnapshot {
   isPortrait: boolean;
   wipeoutReason: string;
   rewards: RaceRewards;
+  isBossRace: boolean;
+  bossName: string;
+  bossPosition: number;
+  winStreak: number;
+  nearMissCount: number;
+  feverActive: boolean;
+  feverCharge: number;
+  activeChallengeTitle: string;
+  activeChallengeProgress: string;
+  activeChallengeDone: boolean;
 }
 
 export interface EngineCallbacks {
@@ -1430,6 +1454,32 @@ export const CAR_CATALOG: ReadonlyArray<CarSpec> = [
       colorHex: '#fde047',
     },
   },
+  {
+    id: 'apex-monarch',
+    name: 'Apex Monarch',
+    tagline: 'Owner-exclusive obsidian & imperial gold crown hypercar',
+    price: 0,
+    unlockLevel: 1,
+    ownerExclusive: true,
+    bodyColor: 0x090d16,
+    stripeColor: 0xfde047,
+    accentHex: '#facc15',
+    topSpeedMultiplier: 1.64,
+    accelMultiplier: 1.64,
+    driftAssist: 0.97,
+    boostPower: 1.58,
+    maxMphDisplay: 345,
+    stats: { speed: 100, drift: 100, boost: 100 },
+    ability: {
+      id: 'royal-judgment',
+      name: 'Royal Judgment',
+      shortLabel: 'MONARCH',
+      description: 'Owner signature power: warps +24m, fills boost & Fever, magnetizes coins and blasts rivals wide.',
+      cooldownSec: 7.5,
+      durationSec: 3.2,
+      colorHex: '#facc15',
+    },
+  },
 ];
 
 export const RIVAL_COLORS: ReadonlyArray<{ name: string; hex: number; stripe: number }> = [
@@ -1441,6 +1491,16 @@ export const RIVAL_COLORS: ReadonlyArray<{ name: string; hex: number; stripe: nu
 ];
 
 export const TOTAL_LAPS = 2;
+export const BOSS_TOTAL_LAPS = 3;
+
+export function isBossLevel(level: number): boolean {
+  return level >= 5 && level % 5 === 0;
+}
+
+export function getRaceTotalLaps(level: number): number {
+  return isBossLevel(level) ? BOSS_TOTAL_LAPS : TOTAL_LAPS;
+}
+
 export const DRIFT_CHARGE_TIME = 1.3;
 export const BOOST_DURATION = 1.5;
 export const HYPER_SNAP_WINDOW = 0.25;

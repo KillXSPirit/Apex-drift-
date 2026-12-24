@@ -53,11 +53,13 @@ import {
   getCarSpec,
   getLevelTheme,
   getQualityPreset,
+  getRaceTotalLaps,
   GraphicsSettings,
   HapticsSettings,
   HudSnapshot,
   HYPER_SNAP_DURATION,
   HYPER_SNAP_WINDOW,
+  isBossLevel,
   LevelThemeSpec,
   OverlaySettings,
   PerfAssistantActionId,
@@ -71,17 +73,35 @@ import {
   SaveData,
   SECRET_ABILITY_PRICE,
   SpecialAbilityId,
-  TOTAL_LAPS,
   UPGRADE_META,
   WorldId,
 } from './types';
 
 type AiPersonality = 'aggressive' | 'technical' | 'drift-master';
 
+interface RaceChallengeState {
+  kind: 'boss' | 'drift' | 'tricks' | 'nearmiss' | 'coins';
+  title: string;
+  target: number;
+  progress: number;
+  done: boolean;
+}
+
+const TITLE_GRANTS_STORAGE_KEY = 'apex_title_grants_v1';
+const WIN_STREAK_STORAGE_KEY = 'apex_win_streak_v1';
+const BOSS_NAMES: ReadonlyArray<string> = [
+  'BOSS · APEX KING',
+  'BOSS · NOVA VEX',
+  'BOSS · SOLAR EMPEROR',
+  'BOSS · PHANTOM X',
+];
+
 interface CarState {
   id: number;
   name: string;
+  baseName: string;
   isPlayer: boolean;
+  isBoss: boolean;
   carId: CarId;
   visual: CarVisual;
   totalS: number;
@@ -127,6 +147,7 @@ interface CarState {
   aiGlitchCooldown: number;
   aiPersonality: AiPersonality;
   aiGhostTimer: number;
+  aiBarrelRollTimer: number;
   colorHex: number;
 }
 
@@ -149,6 +170,8 @@ const EMPTY_REWARDS: RaceRewards = {
   trackCoins: 0,
   takedownCoins: 0,
   trickCoins: 0,
+  bossBonus: 0,
+  streakBonus: 0,
   totalEarned: 0,
 };
 
@@ -255,7 +278,23 @@ export class HyperDriftEngine {
   private podiumStandings: PodiumEntry[] = [];
   private victoryFxTimer = 0;
 
-  // Balanced active car ability state (all 14 cars)
+  // Boss rounds, Fever Overdrive, Near-Miss & Live Race Bounties
+  private nearMissCount = 0;
+  private nearMissCooldowns = new Map<number, number>();
+  private feverCharge = 0;
+  private feverActiveTimer = 0;
+  private winStreak = 0;
+  private activeChallenge: RaceChallengeState = {
+    kind: 'drift',
+    title: 'Score 2,500 Drift',
+    target: 2500,
+    progress: 0,
+    done: false,
+  };
+  private isBossRaceActive = false;
+  private activeBossName = '';
+
+  // Balanced active car ability state (all 15 cars)
   private abilityCooldownTimer = 0;
   private abilityActiveTimer = 0;
   private activeAbilityId = '';
@@ -330,9 +369,16 @@ export class HyperDriftEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.save = loadSaveData();
+    try {
+      const savedStreak = Number(localStorage.getItem(WIN_STREAK_STORAGE_KEY) || '0');
+      this.winStreak = Number.isFinite(savedStreak) && savedStreak > 0 ? Math.floor(savedStreak) : 0;
+    } catch {
+      this.winStreak = 0;
+    }
     haptics.setSettings(this.getHaptics());
     this.sound.setAudioSettings(this.getAudio());
     this.unlockEligibleLevelTitles(false);
+    this.applyPrivilegedTitleRewards(false);
     this.garageCarId = this.save.equippedCarId;
 
     this.renderer = new THREE.WebGLRenderer({
@@ -577,7 +623,9 @@ export class HyperDriftEngine {
     this.player = {
       id: 0,
       name: 'YOU',
+      baseName: 'YOU',
       isPlayer: true,
+      isBoss: false,
       carId: equippedSpec.id,
       visual: playerVisual,
       totalS: 0,
@@ -623,6 +671,7 @@ export class HyperDriftEngine {
       aiGlitchCooldown: 99,
       aiPersonality: 'technical',
       aiGhostTimer: 0,
+      aiBarrelRollTimer: 0,
       colorHex: equippedSpec.bodyColor,
     };
     this.cars.push(this.player);
@@ -638,7 +687,9 @@ export class HyperDriftEngine {
       this.cars.push({
         id: idx + 1,
         name: rc.name,
+        baseName: rc.name,
         isPlayer: false,
+        isBoss: false,
         carId: rivalIds[idx],
         visual: rv,
         totalS: 0,
@@ -684,6 +735,7 @@ export class HyperDriftEngine {
         aiGlitchCooldown: 2.8 + idx * 0.9,
         aiPersonality: rivalPersonalities[idx],
         aiGhostTimer: 0,
+        aiBarrelRollTimer: 0,
         colorHex: rc.hex,
       });
       this._carWorldPos.push(new THREE.Vector3());
@@ -718,8 +770,16 @@ export class HyperDriftEngine {
       [20, -3.1],
     ];
 
+    const bossRound = isBossLevel(this.save.level);
+    this.isBossRaceActive = bossRound;
+    this.activeBossName = bossRound ? BOSS_NAMES[Math.floor(this.save.level / 5) % BOSS_NAMES.length] : '';
+
     this.cars.forEach((car, i) => {
       const [sOffset, latOffset] = gridSlots[i];
+      const isBossSlot = !car.isPlayer && car.id === 5 && bossRound;
+      car.isBoss = isBossSlot;
+      car.name = isBossSlot ? this.activeBossName : car.baseName;
+      car.visual.setBossMode(isBossSlot);
       car.totalS = sOffset;
       car.lateral = latOffset;
       car.heightAboveRoad = 0;
@@ -761,7 +821,8 @@ export class HyperDriftEngine {
       car.visual.bodyGroup.rotation.set(0, 0, 0);
       car.aiPreferredLat = latOffset;
       car.aiGhostTimer = 0;
-      car.aiGlitchCooldown = car.isPlayer ? 99 : 2.8 + Math.random() * 3.2;
+      car.aiBarrelRollTimer = 0;
+      car.aiGlitchCooldown = car.isPlayer ? 99 : isBossSlot ? 1.8 : 2.8 + Math.random() * 3.2;
     });
     this.voidRewindDir = 0;
     this.voidRewindTimer = 0;
@@ -859,9 +920,68 @@ export class HyperDriftEngine {
     }
   }
 
+  private applyPrivilegedTitleRewards(autoEquipOwnerCar: boolean): { coinBonusGranted: number; unlockedMonarch: boolean } {
+    let grantedSet = new Set<string>();
+    try {
+      const raw = localStorage.getItem(TITLE_GRANTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) grantedSet = new Set(parsed.map(String));
+      }
+    } catch {
+      grantedSet = new Set();
+    }
+
+    let coinBonusGranted = 0;
+    let unlockedMonarch = false;
+    let saveChanged = false;
+
+    for (const pid of ['owner', 'developer'] as const) {
+      if (this.save.unlockedTitleIds.includes(pid) && !grantedSet.has(pid)) {
+        grantedSet.add(pid);
+        this.save.coins = Math.min(99_999_999, this.save.coins + 1_000_000);
+        coinBonusGranted += 1_000_000;
+        saveChanged = true;
+      }
+    }
+
+    if (this.save.unlockedTitleIds.includes('owner')) {
+      if (!this.save.unlockedCarIds.includes('apex-monarch')) {
+        this.save.unlockedCarIds = [...this.save.unlockedCarIds, 'apex-monarch'];
+        unlockedMonarch = true;
+        saveChanged = true;
+      }
+      if (!this.save.unlockedSpecialAbilities.includes('sovereign-overdrive')) {
+        this.save.unlockedSpecialAbilities = [...this.save.unlockedSpecialAbilities, 'sovereign-overdrive'];
+        saveChanged = true;
+      }
+      if (!this.save.unlockedCharacterIds.includes('sovereign-pilot')) {
+        this.save.unlockedCharacterIds = [...this.save.unlockedCharacterIds, 'sovereign-pilot'];
+        saveChanged = true;
+      }
+      if (autoEquipOwnerCar && this.save.equippedCarId !== 'apex-monarch') {
+        this.save.equippedCarId = 'apex-monarch';
+        this.garageCarId = 'apex-monarch';
+        if (this.player) this.rebuildPlayerVisual('apex-monarch');
+        saveChanged = true;
+      }
+    }
+
+    try {
+      localStorage.setItem(TITLE_GRANTS_STORAGE_KEY, JSON.stringify(Array.from(grantedSet)));
+    } catch {
+      // Ignore storage quota issues
+    }
+
+    if (saveChanged) {
+      persistSaveData(this.save);
+    }
+
+    return { coinBonusGranted, unlockedMonarch };
+  }
+
   private grantTitleCosmetics(titleId: PlayerTitleId, autoEquip: boolean): string[] {
     const exclusives = getTitleExclusiveAccessories(titleId);
-    if (exclusives.length === 0) return [];
     const owned = new Set<string>(this.save.ownedAccessoryIds);
     const equipped = { ...this.save.equippedCosmetics };
     const names: string[] = [];
@@ -872,21 +992,27 @@ export class HyperDriftEngine {
       }
       names.push(acc.name);
     }
-    this.save.ownedAccessoryIds = Array.from(owned);
-    if (autoEquip) {
-      this.save.equippedCosmetics = equipped;
-      this.syncEquippedCosmeticsToVisuals();
+    if (exclusives.length > 0) {
+      this.save.ownedAccessoryIds = Array.from(owned);
+      if (autoEquip) {
+        this.save.equippedCosmetics = equipped;
+        this.syncEquippedCosmeticsToVisuals();
+      }
     }
     if (titleId === 'owner') {
+      if (!this.save.unlockedCarIds.includes('apex-monarch')) {
+        this.save.unlockedCarIds = [...this.save.unlockedCarIds, 'apex-monarch'];
+        names.push('Apex Monarch Car');
+      }
       if (!this.save.unlockedSpecialAbilities.includes('sovereign-overdrive')) {
         this.save.unlockedSpecialAbilities = [...this.save.unlockedSpecialAbilities, 'sovereign-overdrive'];
         this.save.equippedSpecialAbility = 'sovereign-overdrive';
-        names.push('Sovereign Overdrive Ability');
+        names.push('Sovereign Overdrive');
       }
       if (!this.save.unlockedCharacterIds.includes('sovereign-pilot')) {
         this.save.unlockedCharacterIds = [...this.save.unlockedCharacterIds, 'sovereign-pilot'];
         this.save.equippedCharacterId = 'sovereign-pilot';
-        names.push('Sovereign Pilot Driver');
+        names.push('Sovereign Pilot');
       }
     }
     return names;
@@ -917,10 +1043,21 @@ export class HyperDriftEngine {
     }
     this.save.equippedTitleId = match.id;
     const unlockedNames = this.grantTitleCosmetics(match.id, true);
+    const priv = this.applyPrivilegedTitleRewards(match.id === 'owner');
     persistSaveData(this.save);
     this.sound.playPurchase();
     this.emitHud();
-    const bonusText = unlockedNames.length > 0 ? ` + ${unlockedNames.join(' & ')} equipped!` : '';
+    const extraParts: string[] = [];
+    if (priv.coinBonusGranted > 0) {
+      extraParts.push(`+${priv.coinBonusGranted.toLocaleString()} Coins`);
+    }
+    if (priv.unlockedMonarch) {
+      extraParts.push('Apex Monarch Equipped');
+    }
+    if (unlockedNames.length > 0) {
+      extraParts.push(unlockedNames.join(' & '));
+    }
+    const bonusText = extraParts.length > 0 ? ` + ${extraParts.join(' · ')}!` : '';
     return {
       ok: true,
       title: match,
@@ -935,6 +1072,7 @@ export class HyperDriftEngine {
     if (!this.save.unlockedTitleIds.includes(id)) return;
     this.save.equippedTitleId = id;
     this.grantTitleCosmetics(id, true);
+    this.applyPrivilegedTitleRewards(id === 'owner');
     persistSaveData(this.save);
     this.sound.playClick(1.18);
     this.emitHud();
@@ -1305,9 +1443,10 @@ export class HyperDriftEngine {
   public startRace(): void {
     this.sound.unlock();
     this.garageGroup.visible = false;
-    if (this.pendingMapRebuild || this.track.level !== this.save.level || this.track.worldId !== this.save.selectedWorldId) {
-      this.rebuildTrackForCurrentLevel();
-    }
+    // Always generate a fresh randomized circuit EVERY single race!
+    this.save.mapSeed += 1;
+    persistSaveData(this.save);
+    this.rebuildTrackForCurrentLevel();
     this.effects.reset();
     this.track.resetCoins();
     this.phase = 'racing';
@@ -1359,11 +1498,40 @@ export class HyperDriftEngine {
     this.driftBonusTagTimer = 0;
     this.raceDriftScore = 0;
     this.driftBankDecayTimer = 0;
+    this.nearMissCount = 0;
+    this.nearMissCooldowns.clear();
+    this.feverCharge = 0;
+    this.feverActiveTimer = 0;
     this.handbrakeTouch = false;
     this.handbrakeKey = false;
     this.player.visual.setGhostMode(false);
     this.sound.setRainAmbient(this.getEnvironment().weather === 'rain');
     this.resetGridPositions();
+    if (this.isBossRaceActive) {
+      this.activeChallenge = {
+        kind: 'boss',
+        title: `Beat ${this.activeBossName.replace('BOSS · ', '')}`,
+        target: 1,
+        progress: 0,
+        done: false,
+      };
+      this.callbacks.onPopup({
+        id: this.popupSeq++,
+        label: 'BOSS BATTLE · 3 LAPS!',
+        sublabel: this.activeBossName,
+        tone: 'pink',
+      });
+    } else {
+      const pick = (this.save.level + this.save.mapSeed) % 4;
+      this.activeChallenge =
+        pick === 0
+          ? { kind: 'drift', title: 'Score 2,500 Drift', target: 2500, progress: 0, done: false }
+          : pick === 1
+            ? { kind: 'tricks', title: 'Land 2 Stunts', target: 2, progress: 0, done: false }
+            : pick === 2
+              ? { kind: 'nearmiss', title: '2 Near-Misses', target: 2, progress: 0, done: false }
+              : { kind: 'coins', title: 'Grab 18 Coins', target: 18, progress: 0, done: false };
+    }
     this.syncCarVisuals(0.016);
     this.snapCameraToPlayer();
     this.emitHud();
@@ -1421,6 +1589,11 @@ export class HyperDriftEngine {
       this.sound.playClick(1.25);
       this.emitHud();
       return true;
+    }
+
+    if (spec.ownerExclusive) {
+      this.sound.playImpact(0.35);
+      return false;
     }
 
     if (this.save.level >= spec.unlockLevel && this.save.coins >= spec.price) {
@@ -1561,24 +1734,26 @@ export class HyperDriftEngine {
         : sanitizeSaveData(nextSave);
 
     this.save = merged;
-    this.garageCarId = merged.equippedCarId;
+    this.unlockEligibleLevelTitles(false);
+    this.applyPrivilegedTitleRewards(false);
+    this.garageCarId = this.save.equippedCarId;
     this.saveDirty = false;
     this.saveFlushAccum = 0;
 
-    this.applyGraphicsSettings(merged.graphics, true);
+    this.applyGraphicsSettings(this.save.graphics, true);
     this.sound.setAudioSettings(this.getAudio());
     haptics.setSettings(this.getHaptics());
 
     if (
       this.phase === 'title' &&
-      (prevWorld !== merged.selectedWorldId || prevLevel !== merged.level || prevSeed !== merged.mapSeed)
+      (prevWorld !== this.save.selectedWorldId || prevLevel !== this.save.level || prevSeed !== this.save.mapSeed)
     ) {
       this.rebuildTrackForCurrentLevel();
     } else {
       this.applyEnvironmentState();
     }
 
-    this.rebuildPlayerVisual(merged.equippedCarId);
+    this.rebuildPlayerVisual(this.save.equippedCarId);
     this.refreshGaragePreviewCar();
     this.syncEquippedCosmeticsToVisuals();
     persistSaveData(this.save);
@@ -1601,8 +1776,8 @@ export class HyperDriftEngine {
     const pz = p.visual.root.position.z;
     const colorNum = this.getAbilityColorNum(ab.colorHex);
 
-    if (ab.id === 'sovereign-overdrive') {
-      // Rare OP Owner ability: shockwave blast + ghost warp + 1.72× Hyper-Snap + rival slow + instant full charge!
+    if (ab.id === 'sovereign-overdrive' || ab.id === 'royal-judgment') {
+      // Rare OP Owner ability: shockwave blast + ghost warp + 1.72× Hyper-Snap + rival slow + instant full charge + Fever!
       const halfLen = this.track.totalLength * 0.5;
       for (const r of this.cars) {
         if (r.isPlayer || r.falling || r.takenDown) continue;
@@ -1610,7 +1785,7 @@ export class HyperDriftEngine {
         if (ds > halfLen) ds -= this.track.totalLength;
         if (ds < -halfLen) ds += this.track.totalLength;
         const dl = r.lateral - p.lateral;
-        if (Math.hypot(ds, dl) < 24) {
+        if (Math.hypot(ds, dl) < 26) {
           r.velLat += (dl >= 0 ? 1 : -1) * 34;
           r.knockedByPlayerTimer = 3.2;
         }
@@ -1618,11 +1793,13 @@ export class HyperDriftEngine {
       this.phaseBlinkTimer = Math.max(this.phaseBlinkTimer, 1.6);
       this.timeSlipTimer = Math.max(this.timeSlipTimer, 3.4);
       p.visual.setGhostMode(true);
-      p.totalS += 18;
+      p.totalS += ab.id === 'royal-judgment' ? 24 : 18;
       p.boostTimer = Math.max(p.boostTimer, 3.4);
       p.hyperSnapTimer = Math.max(p.hyperSnapTimer, 2.4);
       p.driftCharge = 1;
       p.driftCharged = true;
+      this.feverCharge = 1;
+      this.feverActiveTimer = Math.max(this.feverActiveTimer, 8.0);
       this.effects.spawnRing(px, py, pz, 0xfde047, 13.5);
       this.effects.spawnRing(px, py + 0.9, pz, 0xf43f5e, 10.5);
       this.effects.spawnRing(px, py + 1.8, pz, 0xffffff, 8.2);
@@ -1737,7 +1914,7 @@ export class HyperDriftEngine {
 
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
     this.callbacks.onBoostBurst(
-      ab.id === 'sovereign-overdrive' ? 'snap' : ab.id === 'phantom-eclipse' ? 'blink' : 'ability',
+      ab.id === 'sovereign-overdrive' || ab.id === 'royal-judgment' ? 'snap' : ab.id === 'phantom-eclipse' ? 'blink' : 'ability',
     );
     this.effects.spawnRing(px, py, pz, colorNum, 6.2);
     this.effects.spawnBurst(px, py + 0.5, pz, this.save.graphics.particles === 'max' ? 12 : 7, colorNum);
@@ -1745,13 +1922,13 @@ export class HyperDriftEngine {
       id: this.popupSeq++,
       label: ab.name.toUpperCase(),
       sublabel:
-        ab.id === 'sovereign-overdrive'
+        ab.id === 'sovereign-overdrive' || ab.id === 'royal-judgment'
           ? 'OWNER OVERDRIVE'
           : ab.id === 'phantom-eclipse'
             ? 'SECRET ECLIPSE'
             : 'ABILITY ACTIVE',
       tone:
-        ab.id === 'sovereign-overdrive'
+        ab.id === 'sovereign-overdrive' || ab.id === 'royal-judgment'
           ? 'gold'
           : ab.id === 'phantom-eclipse'
             ? 'purple'
@@ -2130,6 +2307,7 @@ export class HyperDriftEngine {
       this.resolveCollisions();
       this.checkCoinPickups();
       this.checkSpeedGates(dt);
+      this.checkTrackFeatures(dt);
     }
     this.effects.update(dt);
     if (this.phase === 'victory') {
@@ -2270,6 +2448,132 @@ export class HyperDriftEngine {
     }
   }
 
+  private gainFever(amount: number): void {
+    if (this.phase !== 'racing' || this.feverActiveTimer > 0) return;
+    this.feverCharge = Math.min(1, this.feverCharge + amount);
+    if (this.feverCharge >= 1) {
+      this.feverActiveTimer = 8.0;
+      this.callbacks.onBoostBurst('snap');
+      this.sound.playHyperSnap();
+      haptics.trigger('boost');
+      const px = this.player.visual.root.position.x;
+      const py = this.player.visual.root.position.y;
+      const pz = this.player.visual.root.position.z;
+      this.effects.spawnRing(px, py, pz, 0xfacc15, 10.2);
+      this.effects.spawnRing(px, py + 0.6, pz, 0xf97316, 7.6);
+      this.effects.spawnBurst(px, py + 0.8, pz, 22, 0xfde047);
+      this.callbacks.onPopup({
+        id: this.popupSeq++,
+        label: 'FEVER OVERDRIVE!',
+        sublabel: '1.5× DRIFT + AUTO MAGNET',
+        tone: 'gold',
+      });
+    }
+  }
+
+  private updateChallengeProgress(): void {
+    const ch = this.activeChallenge;
+    if (ch.done || this.phase !== 'racing') return;
+    if (ch.kind === 'drift') {
+      ch.progress = Math.round(this.raceDriftScore + this.liveDriftScore);
+    } else if (ch.kind === 'tricks') {
+      ch.progress = this.tricks;
+    } else if (ch.kind === 'nearmiss') {
+      ch.progress = this.nearMissCount;
+    } else if (ch.kind === 'coins') {
+      ch.progress = this.raceCoins;
+    } else {
+      return;
+    }
+    if (ch.progress >= ch.target) {
+      ch.done = true;
+      ch.progress = ch.target;
+      this.trickCoinsEarned += 75;
+      this.raceCoins += 75;
+      this.save.coins += 75;
+      this.markSaveDirty();
+      this.sound.playPurchase();
+      const px = this.player.visual.root.position.x;
+      const py = this.player.visual.root.position.y;
+      const pz = this.player.visual.root.position.z;
+      this.effects.spawnRing(px, py, pz, 0x34d399, 8.6);
+      this.callbacks.onPopup({
+        id: this.popupSeq++,
+        label: 'BOUNTY CLEAR! +75',
+        sublabel: ch.title.toUpperCase(),
+        tone: 'emerald',
+      });
+    }
+  }
+
+  private checkTrackFeatures(dt: number): void {
+    if (this.player.falling) return;
+    const ws = this.track.wrapS(this.player.totalS);
+    const px = this.player.visual.root.position.x;
+    const py = this.player.visual.root.position.y;
+    const pz = this.player.visual.root.position.z;
+
+    for (const pad of this.track.boostPads) {
+      if (pad.cooldown > 0) pad.cooldown = Math.max(0, pad.cooldown - dt);
+      let ds = Math.abs(ws - pad.s);
+      if (ds > this.track.totalLength * 0.5) ds = this.track.totalLength - ds;
+      if (
+        pad.cooldown <= 0 &&
+        ds < 4.8 &&
+        Math.abs(this.player.lateral - pad.lateral) < pad.halfWidth + 1.35 &&
+        this.player.heightAboveRoad < 1.3
+      ) {
+        pad.cooldown = 2.6;
+        this.player.boostTimer = Math.max(this.player.boostTimer, 1.25);
+        this.player.velS = Math.max(this.player.velS, 80);
+        this.gainFever(0.18);
+        this.sound.playBoostWhoosh();
+        haptics.trigger('boost');
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
+        this.callbacks.onBoostBurst('boost');
+        this.effects.spawnRing(px, py, pz, 0x22d3ee, 6.8);
+        this.callbacks.onPopup({
+          id: this.popupSeq++,
+          label: 'NITRO PAD!',
+          sublabel: 'TURBO SURGE',
+          tone: 'cyan',
+        });
+      }
+      const nextOp = pad.cooldown > 2.0 ? 1.0 : 0.72 + Math.sin(this.elapsedClock * 6 + pad.id) * 0.22;
+      if (Math.abs(pad.mat.opacity - nextOp) > 0.02) pad.mat.opacity = nextOp;
+    }
+
+    for (const tr of this.track.trickRings) {
+      if (tr.cooldown > 0) tr.cooldown = Math.max(0, tr.cooldown - dt);
+      tr.mesh.rotation.z += dt * 1.4;
+      const dx = px - tr.worldPos.x;
+      const dy = py + 0.8 - tr.worldPos.y;
+      const dz = pz - tr.worldPos.z;
+      if (tr.cooldown <= 0 && dx * dx + dy * dy + dz * dz < 34) {
+        tr.cooldown = 4.0;
+        this.tricks += 1;
+        this.trickCoinsEarned += 25;
+        this.raceCoins += 25;
+        this.save.coins += 25;
+        this.markSaveDirty();
+        this.player.boostTimer = Math.max(this.player.boostTimer, 1.15);
+        this.gainFever(0.25);
+        this.updateChallengeProgress();
+        this.sound.playTrickSuccess();
+        haptics.trigger('trick');
+        this.callbacks.onBoostBurst('trick');
+        this.effects.spawnRing(tr.worldPos.x, tr.worldPos.y, tr.worldPos.z, 0xfacc15, 9.4);
+        this.effects.spawnBurst(tr.worldPos.x, tr.worldPos.y, tr.worldPos.z, 14, 0xfacc15);
+        this.callbacks.onPopup({
+          id: this.popupSeq++,
+          label: 'AIR RING! +25',
+          sublabel: 'SKY TARGET HIT',
+          tone: 'gold',
+        });
+      }
+    }
+  }
+
   private checkSpeedGates(dt: number): void {
     if (this.player.falling) return;
     const ws = this.track.wrapS(this.player.totalS);
@@ -2283,6 +2587,7 @@ export class HyperDriftEngine {
         g.cooldown = 3.0;
         this.player.boostTimer = Math.max(this.player.boostTimer, 1.05);
         this.player.velS = Math.max(this.player.velS, 76);
+        this.gainFever(0.12);
         this.sound.playBoostWhoosh();
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
         this.callbacks.onBoostBurst('boost');
@@ -2302,7 +2607,7 @@ export class HyperDriftEngine {
   }
 
   private updateCoins(dt: number): void {
-    // Respawn track coins at start of Lap 2 so players can earn richly!
+    // Respawn track coins at start of every lap (Lap 2, Lap 3 on Boss rounds)
     if (this.phase === 'racing') {
       const currentLap = Math.floor(Math.max(0, this.player.totalS) / this.track.totalLength);
       if (currentLap > this.lastLapIndex) {
@@ -2319,16 +2624,18 @@ export class HyperDriftEngine {
     const py = this.player.visual.root.position.y;
     const pz = this.player.visual.root.position.z;
     const magnetOn =
-      this.abilityActiveTimer > 0 &&
-      (this.activeAbilityId === 'magnet-pull' ||
-        this.activeAbilityId === 'apex-nova' ||
-        this.activeAbilityId === 'phantom-eclipse' ||
-        this.activeAbilityId === 'sovereign-overdrive');
+      this.feverActiveTimer > 0 ||
+      (this.abilityActiveTimer > 0 &&
+        (this.activeAbilityId === 'magnet-pull' ||
+          this.activeAbilityId === 'apex-nova' ||
+          this.activeAbilityId === 'phantom-eclipse' ||
+          this.activeAbilityId === 'sovereign-overdrive' ||
+          this.activeAbilityId === 'royal-judgment'));
     const pickupSq =
-      this.activeAbilityId === 'sovereign-overdrive' && magnetOn
+      (this.activeAbilityId === 'sovereign-overdrive' || this.activeAbilityId === 'royal-judgment') && this.abilityActiveTimer > 0
         ? 360
         : magnetOn
-          ? 256
+          ? 240
           : 14.5;
 
     for (const c of this.track.coins) {
@@ -2340,6 +2647,8 @@ export class HyperDriftEngine {
         this.track.collectCoin(c.idx);
         this.raceCoins += 1;
         this.save.coins += 1;
+        this.gainFever(0.03);
+        this.updateChallengeProgress();
         this.markSaveDirty();
         this.sound.playCoin();
         this.effects.spawnBurst(c.worldPos.x, c.currentY, c.worldPos.z, this.save.graphics.particles === 'max' ? 5 : 3, 0xfacc15);
@@ -2382,6 +2691,16 @@ export class HyperDriftEngine {
       if (this.phaseBlinkTimer > 0) {
         this.phaseBlinkTimer = Math.max(0, this.phaseBlinkTimer - dt);
         this.player.visual.setGhostMode(this.phaseBlinkTimer > 0);
+      }
+      if (this.feverActiveTimer > 0) {
+        this.feverActiveTimer = Math.max(0, this.feverActiveTimer - dt);
+        this.feverCharge = this.feverActiveTimer / 8.0;
+      }
+      if (this.nearMissCooldowns.size > 0) {
+        for (const [rid, rem] of this.nearMissCooldowns) {
+          if (rem - dt <= 0) this.nearMissCooldowns.delete(rid);
+          else this.nearMissCooldowns.set(rid, rem - dt);
+        }
       }
       if (this.barrelRollActive) {
         this.barrelRollProgress += dt * 3.1;
@@ -2442,7 +2761,15 @@ export class HyperDriftEngine {
           const apexOffset = THREE.MathUtils.clamp((sm.curvature * 0.55 + lookSm.curvature * 0.85) * 9.2 * apexMult, -6.4, 6.4);
           let desiredLat = apexOffset + (Math.random() - 0.5) * (car.aiPersonality === 'technical' ? 1.1 : 2.1);
 
-          // Seek approaching jump ramps & speed gates
+          // Seek approaching jump ramps & floor Boost Pads
+          for (const pad of this.track.boostPads) {
+            let dsP = pad.s - this.track.wrapS(car.totalS);
+            if (dsP < 0) dsP += this.track.totalLength;
+            if (dsP > 0 && dsP < 34) {
+              desiredLat = pad.lateral;
+              break;
+            }
+          }
           for (const ramp of this.track.ramps) {
             let dsR = ramp.sStart - this.track.wrapS(car.totalS);
             if (dsR < 0) dsR += this.track.totalLength;
@@ -2461,11 +2788,9 @@ export class HyperDriftEngine {
             if (dsAhead < -halfLen) dsAhead += this.track.totalLength;
 
             if (dsAhead > 1.8 && dsAhead < 16 && Math.abs(other.lateral - car.lateral) < 3.4) {
-              if (car.aiPersonality === 'aggressive' && other.isPlayer && dsAhead < 8) {
-                // Aggressive bots edge slightly toward player lane to battle
+              if ((car.aiPersonality === 'aggressive' || car.isBoss) && other.isPlayer && dsAhead < 8) {
                 desiredLat = other.lateral;
               } else {
-                // Clean overtake around slower car
                 desiredLat = other.lateral >= 0 ? other.lateral - 4.6 : other.lateral + 4.6;
               }
               break;
@@ -2480,8 +2805,8 @@ export class HyperDriftEngine {
         }
 
         const latErr = car.aiPreferredLat - car.lateral;
-        const steerCurve = car.aiPersonality === 'drift-master' && Math.abs(lookSm.curvature) > 0.2 ? 1.18 : 0.94;
-        targetSteer = THREE.MathUtils.clamp(latErr * 0.36 + lookSm.curvature * steerCurve, -1, 1);
+        const steerCurve = (car.aiPersonality === 'drift-master' || car.isBoss) && Math.abs(lookSm.curvature) > 0.2 ? 1.18 : 0.94;
+        targetSteer = THREE.MathUtils.clamp(latErr * (car.isBoss ? 0.44 : 0.36) + lookSm.curvature * steerCurve, -1, 1);
         // Stay safely inside open sky cliffs
         if (car.lateral > sm.halfWidth - 2.6 && !sm.guardrailRight) targetSteer = Math.min(targetSteer, -0.62);
         if (car.lateral < -(sm.halfWidth - 2.6) && !sm.guardrailLeft) targetSteer = Math.max(targetSteer, 0.62);
@@ -2490,33 +2815,48 @@ export class HyperDriftEngine {
           targetSteer = 0;
         }
 
-        // --- AI BOTS EXECUTE LEGITIMATE STUNTS & VELOCITY GLITCHES (zero teleportation!) ---
+        // Boss & AI stunt animations + velocity boosts (zero teleportation!)
+        if (car.aiBarrelRollTimer > 0) {
+          car.aiBarrelRollTimer = Math.max(0, car.aiBarrelRollTimer - dt * 2.8);
+        }
         if (this.phase === 'racing' && !car.airborne && !car.skyFloating) {
           car.aiGlitchCooldown -= dt;
           if (car.aiGlitchCooldown <= 0) {
-            car.aiGlitchCooldown = 4.4 + Math.random() * 4.0;
+            car.aiGlitchCooldown = car.isBoss ? 2.6 + Math.random() * 2.0 : 4.4 + Math.random() * 4.0;
             const roll = Math.random();
             const px = car.visual.root.position.x;
             const py = car.visual.root.position.y;
             const pz = car.visual.root.position.z;
-            if (roll < 0.42 || car.aiPersonality === 'drift-master') {
+            if (car.isBoss && roll < 0.34) {
+              // Boss aerial Mega-Hop + Barrel Roll + 360 spin!
+              car.airborne = true;
+              car.airTime = 0;
+              car.airSpinDeg = 42;
+              car.airSpinAwarded = false;
+              car.aiBarrelRollTimer = 1.0;
+              car.velY = 17.5;
+              car.boostTimer = Math.max(car.boostTimer, 1.3);
+              car.squashY = 0.7;
+              this.effects.spawnRing(px, py, pz, 0xf43f5e, 6.8);
+              this.effects.spawnBurst(px, py + 0.5, pz, 10, 0xfacc15);
+            } else if (roll < 0.45 || car.aiPersonality === 'drift-master') {
               // Authentic AI Hyper-Snap surge
-              car.hyperSnapTimer = 0.85;
-              car.boostTimer = Math.max(car.boostTimer, 0.95);
-              this.effects.spawnRing(px, py, pz, 0xc084fc, 5.8);
-              this.effects.spawnBurst(px, py + 0.5, pz, 7, 0xc084fc);
-            } else if (roll < 0.72) {
-              // Authentic Ghost Surge velocity burst (replaces instant totalS teleport!)
+              car.hyperSnapTimer = 0.9;
+              car.boostTimer = Math.max(car.boostTimer, 1.05);
+              this.effects.spawnRing(px, py, pz, car.isBoss ? 0xfacc15 : 0xc084fc, 6.0);
+              this.effects.spawnBurst(px, py + 0.5, pz, 7, car.isBoss ? 0xfacc15 : 0xc084fc);
+            } else if (roll < 0.74) {
+              // Authentic Ghost Surge velocity burst
               car.aiGhostTimer = 0.72;
               car.visual.setGhostMode(true);
-              car.boostTimer = Math.max(car.boostTimer, 1.05);
+              car.boostTimer = Math.max(car.boostTimer, 1.1);
               car.velS = Math.max(car.velS, car.aiBaseSpeed * 1.48);
               this.effects.spawnRing(px, py, pz, 0x22d3ee, 6.0);
             } else {
               // AI Mega-Hop off curb/straight
               car.airborne = true;
               car.airTime = 0;
-              car.airSpinDeg = 0;
+              car.airSpinDeg = car.isBoss ? 30 : 0;
               car.airSpinAwarded = false;
               car.velY = 14.8;
               car.squashY = 0.72;
@@ -2742,8 +3082,11 @@ export class HyperDriftEngine {
           this.driftDuration += dt;
           const angleDeg = Math.abs((car.driftAngle * 180) / Math.PI);
           const mph = this.computeSpeedMph(car.velS);
-          const rate = 240 * (0.65 + angleDeg / 38) * (0.7 + mph / 160);
+          const feverScoreMult = this.feverActiveTimer > 0 ? 1.5 : 1.0;
+          const rate = 240 * (0.65 + angleDeg / 38) * (0.7 + mph / 160) * feverScoreMult;
           this.liveDriftScore += rate * dt * this.driftMultiplier;
+          this.gainFever(dt * (0.055 + (angleDeg / 45) * 0.04));
+          this.updateChallengeProgress();
           this.driftBankDecayTimer = 0.85;
           if (angleDeg >= 30) {
             this.driftLabel = 'HYPER ANGLE';
@@ -2982,15 +3325,21 @@ export class HyperDriftEngine {
       const diffFactor = diffMode === 'legend' ? 1.11 : diffMode === 'casual' ? 0.87 : 1.0;
       const botGarageScale = 0.84 + playerSpeedMult * 0.22 + (playerStats.maxMph - 176) * 0.0005;
 
+      const playerBaseSpeed = 58.5 * playerSpeedMult;
+      const feverSpeedBoost = car.isPlayer && this.feverActiveTimer > 0 ? 1.08 : 1.0;
       const baseMaxSpeed = car.isPlayer
         ? this.phase === 'title'
           ? 48
-          : 58.5 * (spec ? spec.topSpeedMultiplier : 1) * upgradeSpeedMult
-        : car.aiBaseSpeed * botGarageScale * diffFactor;
+          : 58.5 * (spec ? spec.topSpeedMultiplier : 1) * upgradeSpeedMult * feverSpeedBoost
+        : car.isBoss
+          ? playerBaseSpeed * (diffMode === 'legend' ? 1.025 : diffMode === 'casual' ? 0.96 : 1.005)
+          : car.aiBaseSpeed * botGarageScale * diffFactor;
 
       let targetSpeed = baseMaxSpeed;
       const hyperMult =
-        car.isPlayer && this.abilityActiveTimer > 0 && this.activeAbilityId === 'sovereign-overdrive'
+        car.isPlayer &&
+        this.abilityActiveTimer > 0 &&
+        (this.activeAbilityId === 'sovereign-overdrive' || this.activeAbilityId === 'royal-judgment')
           ? 1.72
           : car.isPlayer && this.abilityActiveTimer > 0 && this.activeAbilityId === 'phantom-eclipse'
             ? 1.62
@@ -2999,7 +3348,6 @@ export class HyperDriftEngine {
       if (car.hyperSnapTimer > 0) targetSpeed = baseMaxSpeed * hyperMult * upgradeBoostMult;
       else if (car.boostTimer > 0) targetSpeed = baseMaxSpeed * (1.38 + (spec ? (spec.boostPower - 1) * 0.26 : 0)) * upgradeBoostMult;
       else if (car.isDrifting) {
-        // Sweet-spot Hyper Drift carries momentum smoothly through bends; wet asphalt slips slightly more
         const carveFlow = THREE.MathUtils.clamp(Math.abs(car.driftAngle) / 0.65, 0, 1);
         targetSpeed = baseMaxSpeed * (isHandbraking ? 0.91 : 0.97 + carveFlow * 0.06) * (isRainWeather ? 0.98 : 1.0);
       }
@@ -3016,11 +3364,17 @@ export class HyperDriftEngine {
 
       if (!car.isPlayer && this.phase === 'racing') {
         const diff = this.player.totalS - car.totalS;
-        const catchup = diffMode === 'legend' ? 10 : diffMode === 'casual' ? 5.5 : 8;
-        if (diff > 62) targetSpeed += catchup;
-        else if (diff < -68) targetSpeed -= 6.0;
-        if (this.timeSlipTimer > 0 && Math.abs(diff) < (this.activeAbilityId === 'sovereign-overdrive' ? 62 : 42)) {
-          targetSpeed *= this.activeAbilityId === 'sovereign-overdrive' ? 0.64 : 0.7;
+        const catchup = car.isBoss ? 12 : diffMode === 'legend' ? 10 : diffMode === 'casual' ? 5.5 : 8;
+        if (diff > (car.isBoss ? 38 : 62)) targetSpeed += catchup;
+        else if (diff < (car.isBoss ? -52 : -68)) targetSpeed -= car.isBoss ? 4.5 : 6.0;
+        if (
+          this.timeSlipTimer > 0 &&
+          Math.abs(diff) < (this.activeAbilityId === 'sovereign-overdrive' || this.activeAbilityId === 'royal-judgment' ? 62 : 42)
+        ) {
+          targetSpeed *=
+            this.activeAbilityId === 'sovereign-overdrive' || this.activeAbilityId === 'royal-judgment'
+              ? 0.64
+              : 0.7;
         }
       }
 
@@ -3546,13 +3900,37 @@ export class HyperDriftEngine {
         }
       }
 
-      // Check finish line victory!
+      // Check finish line victory! (2 laps standard, 3 laps on Boss rounds every 5 levels)
       if (car.isPlayer && this.phase === 'racing') {
+        const totalLaps = getRaceTotalLaps(this.save.level);
         const lap = Math.floor(Math.max(0, car.totalS) / this.track.totalLength) + 1;
-        if (lap > TOTAL_LAPS) {
+        if (lap > totalLaps) {
           const rank = this.computePlayerPosition();
           const podiumBonus = rank === 1 ? 80 : rank === 2 ? 50 : rank === 3 ? 25 : 10;
-          this.save.coins += podiumBonus;
+
+          const bossCar = this.cars.find((c) => c.isBoss);
+          const beatBoss =
+            this.isBossRaceActive &&
+            (!bossCar || bossCar.takenDown || rank === 1 || car.totalS >= bossCar.totalS);
+          const bossBonus = beatBoss ? 250 + Math.min(250, this.save.level * 15) : 0;
+          if (beatBoss && this.activeChallenge.kind === 'boss' && !this.activeChallenge.done) {
+            this.activeChallenge.done = true;
+            this.activeChallenge.progress = 1;
+          }
+
+          if (rank === 1) {
+            this.winStreak += 1;
+          } else {
+            this.winStreak = 0;
+          }
+          try {
+            localStorage.setItem(WIN_STREAK_STORAGE_KEY, String(this.winStreak));
+          } catch {
+            // Ignore storage errors
+          }
+          const streakBonus = this.winStreak >= 2 ? Math.min(200, (this.winStreak - 1) * 25) : 0;
+
+          this.save.coins += podiumBonus + bossBonus + streakBonus;
           this.save.level += 1;
           this.save.mapSeed += 1;
           this.unlockEligibleLevelTitles(false);
@@ -3574,7 +3952,9 @@ export class HyperDriftEngine {
             trackCoins: Math.max(0, this.raceCoins - this.takedowns * 10 - this.trickCoinsEarned),
             takedownCoins: this.takedowns * 10,
             trickCoins: this.trickCoinsEarned,
-            totalEarned: this.raceCoins + podiumBonus,
+            bossBonus,
+            streakBonus,
+            totalEarned: this.raceCoins + podiumBonus + bossBonus + streakBonus,
           };
           const sorted = [...this.cars].sort((a, b) => {
             if (a.takenDown && !b.takenDown) return 1;
@@ -3667,6 +4047,8 @@ export class HyperDriftEngine {
         trackCoins: Math.max(0, this.raceCoins - this.takedowns * 10 - this.trickCoinsEarned),
         takedownCoins: this.takedowns * 10,
         trickCoins: this.trickCoinsEarned,
+        bossBonus: 0,
+        streakBonus: 0,
         totalEarned: this.raceCoins,
       };
       this.sound.playWipeout();
@@ -3790,6 +4172,39 @@ export class HyperDriftEngine {
             b.velLat -= signL * 7.5;
             if (bBoosting) a.velLat += signL * 10;
           }
+        } else if (
+          a.isPlayer &&
+          !this.nearMissCooldowns.has(b.id) &&
+          Math.abs(ds) < 4.9 &&
+          Math.abs(dl) >= carWid &&
+          Math.abs(dl) <= 3.9 &&
+          a.velS > 40
+        ) {
+          // Clean Near-Miss Scrape!
+          this.nearMissCooldowns.set(b.id, 3.2);
+          this.nearMissCount += 1;
+          this.trickCoinsEarned += 15;
+          this.raceCoins += 15;
+          this.save.coins += 15;
+          this.markSaveDirty();
+          a.driftCharge = Math.min(1, a.driftCharge + 0.22);
+          if (a.driftCharge >= 1) a.driftCharged = true;
+          this.gainFever(0.16);
+          this.updateChallengeProgress();
+          this.sound.playCoin();
+          this.effects.spawnBurst(
+            (a.visual.root.position.x + b.visual.root.position.x) * 0.5,
+            a.visual.root.position.y + 0.7,
+            (a.visual.root.position.z + b.visual.root.position.z) * 0.5,
+            8,
+            0xfacc15,
+          );
+          this.callbacks.onPopup({
+            id: this.popupSeq++,
+            label: 'NEAR MISS! +15',
+            sublabel: '+22% BOOST CHARGE',
+            tone: 'gold',
+          });
         }
       }
     }
@@ -3848,7 +4263,9 @@ export class HyperDriftEngine {
       const airPitch = car.airborne ? THREE.MathUtils.clamp(-car.velY * 0.022, -0.34, 0.34) : car.bodyPitch;
       const barrelRollAngle = car.isPlayer && this.barrelRollActive
         ? this.barrelRollDir * this.barrelRollProgress * Math.PI * 2
-        : 0;
+        : !car.isPlayer && car.aiBarrelRollTimer > 0
+          ? (1 - car.aiBarrelRollTimer) * Math.PI * 2
+          : 0;
       car.visual.bodyGroup.rotation.set(airPitch, 0, car.bodyRoll + barrelRollAngle);
       car.visual.bodyGroup.scale.set(
         1 + (1 - car.squashY) * 0.45,
@@ -4279,7 +4696,8 @@ export class HyperDriftEngine {
     const rpmRatio = this.player.boostTimer > 0
       ? 0.92 + Math.sin(this.elapsedClock * 45) * 0.06
       : Math.min(0.98, 0.25 + rpmBase * 0.72);
-    const overallProgress = Math.min(1, Math.max(0, this.player.totalS) / (this.track.totalLength * TOTAL_LAPS));
+    const totalLaps = getRaceTotalLaps(this.save.level);
+    const overallProgress = Math.min(1, Math.max(0, this.player.totalS) / (this.track.totalLength * totalLaps));
 
     const effAb = resolveEffectiveAbility(this.save.equippedCarId, this.save.equippedSpecialAbility);
     const driftTier: 0 | 1 | 2 | 3 = this.player.driftCharged
@@ -4289,6 +4707,8 @@ export class HyperDriftEngine {
         : this.player.driftCharge >= 0.36
           ? 1
           : 0;
+    const bossCar = this.isBossRaceActive ? this.cars.find((c) => c.isBoss) : undefined;
+    const bossDeltaS = bossCar ? Math.round(bossCar.totalS - this.player.totalS) : 0;
     this.callbacks.onTelemetry({
       steer: this.player.steer,
       speedMph,
@@ -4323,6 +4743,19 @@ export class HyperDriftEngine {
       driftBonusTag: this.driftBonusTagTimer > 0 ? this.driftBonusTag : '',
       bestDriftScore: this.save.bestDriftScore ?? 0,
       handbrakeActive: this.handbrakeTouch || this.handbrakeKey,
+      feverCharge: this.feverCharge,
+      feverActive: this.feverActiveTimer > 0,
+      feverRemainingSec: Math.ceil(this.feverActiveTimer),
+      isBossRace: this.isBossRaceActive,
+      bossName: this.activeBossName,
+      bossAhead: bossDeltaS > 0,
+      bossGapMeters: Math.abs(bossDeltaS),
+      challengeTitle: this.activeChallenge.title,
+      challengeProgress:
+        this.activeChallenge.kind === 'boss'
+          ? bossDeltaS <= 0 ? 'LEADING' : `-${bossDeltaS}m`
+          : `${Math.min(this.activeChallenge.progress, this.activeChallenge.target)}/${this.activeChallenge.target}`,
+      challengeDone: this.activeChallenge.done,
     });
   }
 
@@ -4341,7 +4774,7 @@ export class HyperDriftEngine {
         z: p.z,
         yaw: c.visual.root.rotation.y,
         isPlayer: c.isPlayer,
-        color: c.isPlayer ? '#ffffff' : spec.accentHex,
+        color: c.isPlayer ? '#ffffff' : c.isBoss ? '#f43f5e' : spec.accentHex,
       };
     });
     return {
@@ -4353,21 +4786,28 @@ export class HyperDriftEngine {
     };
   }
 
-  private computePlayerPosition(): number {
+  private computeCarPosition(targetCar: CarState): number {
     let rank = 1;
     for (const c of this.cars) {
-      if (c.isPlayer || c.takenDown || c.falling) continue;
-      if (c.totalS > this.player.totalS) rank++;
+      if (c.id === targetCar.id || c.takenDown || c.falling) continue;
+      if (c.totalS > targetCar.totalS) rank++;
     }
     return rank;
   }
 
+  private computePlayerPosition(): number {
+    return this.computeCarPosition(this.player);
+  }
+
   private emitHud(): void {
+    const totalLaps = getRaceTotalLaps(this.save.level);
     const clampedS = Math.max(0, this.player.totalS);
     const lapRaw = Math.floor(clampedS / this.track.totalLength) + 1;
-    const lap = Math.min(TOTAL_LAPS, lapRaw);
+    const lap = Math.min(totalLaps, lapRaw);
     const lapProgress = this.phase === 'victory' ? 1 : (clampedS % this.track.totalLength) / this.track.totalLength;
-    const overallProgress = this.phase === 'victory' ? 1 : Math.min(1, clampedS / (this.track.totalLength * TOTAL_LAPS));
+    const overallProgress = this.phase === 'victory' ? 1 : Math.min(1, clampedS / (this.track.totalLength * totalLaps));
+    const bossCar = this.isBossRaceActive ? this.cars.find((c) => c.isBoss) : undefined;
+    const bossPos = bossCar ? this.computeCarPosition(bossCar) : 1;
 
     this.callbacks.onHudUpdate({
       phase: this.phase,
@@ -4385,7 +4825,7 @@ export class HyperDriftEngine {
       position: this.computePlayerPosition(),
       totalCars: this.cars.length,
       lap,
-      totalLaps: TOTAL_LAPS,
+      totalLaps,
       lapProgress,
       overallProgress,
       speedMph: this.computeSpeedMph(this.player.velS),
@@ -4432,6 +4872,19 @@ export class HyperDriftEngine {
       isPortrait: this.camera.aspect < 1,
       wipeoutReason: this.wipeoutReason,
       rewards: this.lastRewards,
+      isBossRace: this.isBossRaceActive,
+      bossName: this.activeBossName,
+      bossPosition: bossPos,
+      winStreak: this.winStreak,
+      nearMissCount: this.nearMissCount,
+      feverActive: this.feverActiveTimer > 0,
+      feverCharge: this.feverCharge,
+      activeChallengeTitle: this.activeChallenge.title,
+      activeChallengeProgress:
+        this.activeChallenge.kind === 'boss'
+          ? (this.activeChallenge.done || (bossCar && this.player.totalS >= bossCar.totalS) ? 'LEADING' : 'CHASE')
+          : `${Math.min(this.activeChallenge.progress, this.activeChallenge.target)}/${this.activeChallenge.target}`,
+      activeChallengeDone: this.activeChallenge.done,
     });
   }
 

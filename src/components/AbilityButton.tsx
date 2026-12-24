@@ -27,7 +27,7 @@ export const AbilityButton = forwardRef<AbilityButtonHandle, AbilityButtonProps>
     const cacheRef = useRef({ pct: -1, op: '', label: '', sub: '', ready: false, active: false });
 
     const customArt =
-      ability.id === 'sovereign-overdrive'
+      ability.id === 'sovereign-overdrive' || ability.id === 'royal-judgment'
         ? SHOP_ART.abilityOwner
         : ability.id === 'phantom-eclipse'
           ? SHOP_ART.abilitySecret

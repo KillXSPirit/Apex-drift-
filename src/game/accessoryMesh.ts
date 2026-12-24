@@ -188,80 +188,118 @@ export function buildAccessoryRig(spec: AccessorySpec, roofY: number): BuiltAcce
       break;
     }
     case 'gt-wing': {
-      add(new THREE.BoxGeometry(0.1, 0.58, 0.34), primaryMat, -0.74, 1.32, -2.02);
-      add(new THREE.BoxGeometry(0.1, 0.58, 0.34), primaryMat, 0.74, 1.32, -2.02);
-      add(new THREE.BoxGeometry(2.68, 0.1, 0.52), primaryMat, 0, 1.62, -2.1);
-      add(new THREE.BoxGeometry(2.72, 0.05, 0.1), secMat, 0, 1.66, -2.32);
+      // Flush-mounted carbon GT wing with sculpted struts and side endplates
+      add(new THREE.BoxGeometry(0.11, 0.52, 0.30), primaryMat, -0.68, 0.24, 0.02);
+      add(new THREE.BoxGeometry(0.11, 0.52, 0.30), primaryMat, 0.68, 0.24, 0.02);
+      const blade = add(new THREE.BoxGeometry(2.64, 0.10, 0.52), primaryMat, 0, 0.50, -0.06);
+      blade.rotation.x = 0.10;
+      add(new THREE.BoxGeometry(2.68, 0.05, 0.10), secMat, 0, 0.55, -0.28);
+      add(new THREE.BoxGeometry(0.08, 0.34, 0.62), secMat, -1.34, 0.50, -0.06);
+      add(new THREE.BoxGeometry(0.08, 0.34, 0.62), secMat, 1.34, 0.50, -0.06);
       break;
     }
     case 'dual-wing': {
-      add(new THREE.BoxGeometry(0.1, 0.78, 0.36), primaryMat, -0.78, 1.42, -2.06);
-      add(new THREE.BoxGeometry(0.1, 0.78, 0.36), primaryMat, 0.78, 1.42, -2.06);
-      add(new THREE.BoxGeometry(2.64, 0.09, 0.44), primaryMat, 0, 1.46, -2.1);
-      add(new THREE.BoxGeometry(2.82, 0.08, 0.38), glowMat, 0, 1.82, -2.16);
+      // Bi-plane double aero deck mounted cleanly onto trunk pylons
+      add(new THREE.BoxGeometry(0.11, 0.76, 0.34), primaryMat, -0.74, 0.36, 0.02);
+      add(new THREE.BoxGeometry(0.11, 0.76, 0.34), primaryMat, 0.74, 0.36, 0.02);
+      const b1 = add(new THREE.BoxGeometry(2.54, 0.08, 0.42), primaryMat, 0, 0.42, -0.04);
+      b1.rotation.x = 0.08;
+      const b2 = add(new THREE.BoxGeometry(2.74, 0.08, 0.38), glowMat, 0, 0.72, -0.10);
+      b2.rotation.x = 0.12;
+      add(new THREE.BoxGeometry(0.08, 0.44, 0.52), secMat, -1.36, 0.56, -0.07);
+      add(new THREE.BoxGeometry(0.08, 0.44, 0.52), secMat, 1.36, 0.56, -0.07);
       break;
     }
     case 'jet-pods': {
+      // Wide thruster crossbeam + twin turbine pods anchored to trunk
+      add(new THREE.BoxGeometry(1.76, 0.10, 0.28), primaryMat, 0, 0.14, 0.04);
+      add(new THREE.BoxGeometry(0.14, 0.18, 0.24), primaryMat, -0.56, 0.06, 0.04);
+      add(new THREE.BoxGeometry(0.14, 0.18, 0.24), primaryMat, 0.56, 0.06, 0.04);
       for (const side of [-1, 1]) {
-        const pod = add(new THREE.CylinderGeometry(0.24, 0.3, 1.15, 8), primaryMat, side * 0.88, 1.12, -2.04);
+        const pod = add(new THREE.CylinderGeometry(0.24, 0.30, 1.10, 8), primaryMat, side * 0.86, 0.24, -0.06);
         pod.rotation.x = Math.PI / 2;
-        const nozzle = add(new THREE.TorusGeometry(0.22, 0.05, 6, 12), secMat, side * 0.88, 1.12, -2.6);
+        const nozzle = add(new THREE.TorusGeometry(0.22, 0.05, 6, 12), secMat, side * 0.86, 0.24, -0.60);
         pulsers.push(nozzle);
       }
       break;
     }
     case 'katana-wing': {
+      // Swept-back glowing V-blades anchored on central trunk pylon
+      add(new THREE.BoxGeometry(0.26, 0.44, 0.34), primaryMat, 0, 0.20, 0.04);
       for (const side of [-1, 1]) {
-        const blade = add(new THREE.BoxGeometry(1.72, 0.08, 0.34), glowMat, side * 1.12, 1.56, -2.06);
-        blade.rotation.z = side * 0.24;
-        blade.rotation.y = side * -0.18;
+        const blade = add(new THREE.BoxGeometry(1.56, 0.08, 0.34), glowMat, side * 0.78, 0.44, -0.14);
+        blade.rotation.z = side * 0.20;
+        blade.rotation.y = side * 0.24;
+        const edge = add(new THREE.BoxGeometry(1.54, 0.04, 0.10), secMat, side * 0.80, 0.46, -0.28);
+        edge.rotation.z = side * 0.20;
+        edge.rotation.y = side * 0.24;
       }
-      add(new THREE.BoxGeometry(0.24, 0.7, 0.36), primaryMat, 0, 1.24, -1.96);
       break;
     }
     case 'blade-fin': {
-      add(new THREE.BoxGeometry(2.44, 0.14, 0.32), primaryMat, 0, 1.38, -2.14);
-      add(new THREE.BoxGeometry(2.5, 0.05, 0.1), secMat, 0, 1.46, -2.26);
+      // Flush ducktail aero lip hugging trunk trailing edge
+      const fin = add(new THREE.BoxGeometry(2.38, 0.18, 0.34), primaryMat, 0, 0.10, -0.02);
+      fin.rotation.x = 0.22;
+      const trim = add(new THREE.BoxGeometry(2.42, 0.06, 0.10), secMat, 0, 0.20, -0.15);
+      trim.rotation.x = 0.22;
       break;
     }
     case 'plasma-tail': {
+      // Trunk emitter mast + stacked hovering plasma ribbons
+      add(new THREE.BoxGeometry(0.30, 0.40, 0.30), primaryMat, 0, 0.18, 0.04);
       for (let i = 0; i < 3; i++) {
-        const rib = add(new THREE.BoxGeometry(2.2 - i * 0.42, 0.07, 0.2), i % 2 === 0 ? glowMat : secMat, 0, 1.34 + i * 0.22, -2.28 - i * 0.14);
+        const rib = add(
+          new THREE.BoxGeometry(2.14 - i * 0.38, 0.07, 0.20),
+          i % 2 === 0 ? glowMat : secMat,
+          0,
+          0.34 + i * 0.18,
+          -0.16 - i * 0.10,
+        );
         pulsers.push(rib);
       }
       break;
     }
     case 'angel-wings': {
+      // Central glowing harness mast + 3-tier swept-back lifted seraph wings
+      add(new THREE.BoxGeometry(0.34, 0.56, 0.26), primaryMat, 0, 0.26, 0.04);
+      add(new THREE.BoxGeometry(0.84, 0.10, 0.20), secMat, 0, 0.34, -0.02);
       for (const side of [-1, 1]) {
         for (let k = 0; k < 3; k++) {
           const feather = add(
-            new THREE.BoxGeometry(1.48 - k * 0.24, 0.08, 0.38),
+            new THREE.BoxGeometry(1.42 - k * 0.20, 0.075, 0.36),
             k === 0 ? glowMat : secMat,
-            side * (1.16 + k * 0.12),
-            1.44 + k * 0.22,
-            -1.92 - k * 0.14,
+            side * (0.78 + k * 0.12),
+            0.34 + k * 0.22,
+            -0.16 - k * 0.10,
           );
-          feather.rotation.z = side * (0.28 + k * 0.14);
-          feather.rotation.y = side * -0.22;
+          feather.rotation.z = side * (0.24 + k * 0.15);
+          feather.rotation.y = side * (0.28 + k * 0.05);
         }
       }
       break;
     }
     case 'demon-wings': {
+      // Obsidian harness core + swept-back horned bat wings
+      add(new THREE.BoxGeometry(0.34, 0.52, 0.26), primaryMat, 0, 0.24, 0.04);
+      add(new THREE.BoxGeometry(0.76, 0.10, 0.20), primaryMat, 0, 0.32, -0.02);
       for (const side of [-1, 1]) {
-        const main = add(new THREE.BoxGeometry(1.65, 0.1, 0.48), primaryMat, side * 1.22, 1.56, -1.96);
-        main.rotation.z = side * 0.42;
-        const spike = add(new THREE.ConeGeometry(0.16, 0.85, 5), secMat, side * 1.88, 2.02, -2.02);
-        spike.rotation.z = side * -0.48;
+        const main = add(new THREE.BoxGeometry(1.48, 0.09, 0.44), primaryMat, side * 0.80, 0.38, -0.16);
+        main.rotation.z = side * 0.32;
+        main.rotation.y = side * 0.26;
+        const spike = add(new THREE.ConeGeometry(0.14, 0.78, 5), secMat, side * 1.44, 0.68, -0.32);
+        spike.rotation.z = side * -0.44;
+        spike.rotation.y = side * 0.26;
       }
       break;
     }
     case 'star-ring': {
+      // Anchored rear deck mast holding spinning dual star halo
+      add(new THREE.BoxGeometry(0.18, 0.42, 0.24), primaryMat, 0, 0.20, 0.02);
       const holder = new THREE.Group();
-      holder.position.set(0, 1.38, -2.26);
+      holder.position.set(0, 0.72, -0.06);
       group.add(holder);
-      const rGeo = new THREE.TorusGeometry(0.86, 0.08, 6, 20);
-      const r2Geo = new THREE.TorusGeometry(0.62, 0.04, 6, 16);
+      const rGeo = new THREE.TorusGeometry(0.78, 0.075, 6, 20);
+      const r2Geo = new THREE.TorusGeometry(0.56, 0.04, 6, 16);
       disposables.push(rGeo, r2Geo);
       holder.add(new THREE.Mesh(rGeo, glowMat));
       const inner = new THREE.Mesh(r2Geo, secMat);
@@ -272,8 +310,10 @@ export function buildAccessoryRig(spec: AccessorySpec, roofY: number): BuiltAcce
       break;
     }
     case 'turbine': {
+      // Anchored nacelle cradle + spinning fan blades
+      add(new THREE.BoxGeometry(0.26, 0.40, 0.26), primaryMat, 0, 0.18, 0.02);
       const hub = new THREE.Group();
-      hub.position.set(0, 1.36, -2.14);
+      hub.position.set(0, 0.54, -0.06);
       group.add(hub);
       const ringGeo = new THREE.TorusGeometry(0.46, 0.07, 6, 14);
       const bladeGeo = new THREE.BoxGeometry(0.84, 0.12, 0.06);

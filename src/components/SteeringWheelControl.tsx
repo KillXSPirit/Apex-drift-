@@ -42,7 +42,7 @@ export const SteeringWheelControl = forwardRef<SteeringWheelHandle, SteeringWhee
       updateTelemetry: (t: TelemetryFrame) => {
         const cache = ledCacheRef.current;
 
-        // Live stationary outer drift-charge & boost telemetry arc ring (all 14 cars!)
+        // Live stationary outer drift-charge & boost telemetry arc ring (all 15 cars!)
         const arcFill = t.boostActive ? t.boostRemaining : t.driftCharge;
         const arcPct = Math.round(Math.max(0, Math.min(1, arcFill)) * 100);
         const arcCol = t.phaseBlinkActive
@@ -72,7 +72,12 @@ export const SteeringWheelControl = forwardRef<SteeringWheelHandle, SteeringWhee
           }
         }
 
-        if (carId === 'cyber-electric' || carId === 'apex-formula' || carId === 'starlight-gt') {
+        if (
+          carId === 'cyber-electric' ||
+          carId === 'apex-formula' ||
+          carId === 'starlight-gt' ||
+          carId === 'apex-monarch'
+        ) {
           const level = t.hyperSnapActive ? 7 : t.boostActive ? 7 : Math.round(t.rpmRatio * 7);
           const mode = t.hyperSnapActive ? 'snap' : t.boostActive ? 'boost' : 'norm';
           if (level === cache.level && mode === cache.mode) return;
@@ -85,17 +90,21 @@ export const SteeringWheelControl = forwardRef<SteeringWheelHandle, SteeringWhee
               led.style.opacity = '1';
               led.style.backgroundColor = t.hyperSnapActive
                 ? '#c084fc'
-                : carId === 'starlight-gt'
+                : carId === 'apex-monarch'
                   ? i >= 5
-                    ? '#facc15'
-                    : '#c084fc'
-                  : i >= 5
-                    ? '#f97316'
-                    : i >= 3
+                    ? '#f43f5e'
+                    : '#fde047'
+                  : carId === 'starlight-gt'
+                    ? i >= 5
                       ? '#facc15'
-                      : carId === 'apex-formula'
-                        ? '#fb7185'
-                        : '#22d3ee';
+                      : '#c084fc'
+                    : i >= 5
+                      ? '#f97316'
+                      : i >= 3
+                        ? '#facc15'
+                        : carId === 'apex-formula'
+                          ? '#fb7185'
+                          : '#22d3ee';
             } else {
               led.style.opacity = '0.2';
               led.style.backgroundColor = '#334155';
@@ -582,6 +591,53 @@ export const SteeringWheelControl = forwardRef<SteeringWheelHandle, SteeringWhee
                 OMEGA
               </text>
             </svg>
+          )}
+
+          {carId === 'apex-monarch' && (
+            <div className="relative flex h-full w-full items-center justify-center">
+              <svg viewBox="0 0 160 160" className="h-full w-full">
+                {/* Obsidian forged-carbon halo wheel with brushed imperial gold crown bezel */}
+                <circle cx="80" cy="80" r="64" fill="none" stroke="#090d16" strokeWidth="19" />
+                <circle cx="80" cy="80" r="64" fill="none" stroke="#facc15" strokeWidth="5" strokeDasharray="34 10" />
+                <circle cx="80" cy="80" r="52" fill="none" stroke="#f59e0b" strokeWidth="2.4" opacity="0.8" />
+                {/* Side gold thumb grips */}
+                <path d="M22 52 C14 68 14 92 22 108" stroke="#fde047" strokeWidth="5.5" strokeLinecap="round" fill="none" />
+                <path d="M138 52 C146 68 146 92 138 108" stroke="#fde047" strokeWidth="5.5" strokeLinecap="round" fill="none" />
+                {/* 12 o'clock golden Monarch crown marker */}
+                <path d="M70 6 L75 18 L80 8 L85 18 L90 6 L88 24 H72 Z" fill="#fde047" />
+                {/* Dual swept imperial gold spokes + dark carbon lower V-spoke */}
+                <path d="M18 75 L62 67 L62 91 L22 93 Z" fill="#facc15" />
+                <path d="M142 75 L98 67 L98 91 L138 93 Z" fill="#facc15" />
+                <path d="M68 98 H92 L85 144 H75 Z" fill="#b45309" stroke="#fde047" strokeWidth="1.5" />
+                {/* Center Monarch Obsidian Crest */}
+                <circle cx="80" cy="80" r="26" fill="#090d16" stroke="#fde047" strokeWidth="3.8" />
+                <path d="M70 76 L74 66 L80 72 L86 66 L90 76 Z" fill="#facc15" />
+                <text
+                  x="80"
+                  y="90"
+                  textAnchor="middle"
+                  fill="#fef08a"
+                  fontSize="7.4"
+                  fontWeight="800"
+                  letterSpacing="0.8"
+                  fontFamily="Oxanium, sans-serif"
+                >
+                  MONARCH
+                </text>
+              </svg>
+              <div className="absolute top-[52%] left-1/2 flex -translate-x-1/2 -translate-y-7 items-center gap-1 rounded-full bg-slate-950/95 px-2 py-1 ring-1 ring-amber-400/65">
+                {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                  <span
+                    key={i}
+                    ref={(el) => {
+                      ledRefs.current[i] = el;
+                    }}
+                    className="h-2 w-2 rounded-full bg-slate-700"
+                    style={{ opacity: 0.25 }}
+                  />
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </div>

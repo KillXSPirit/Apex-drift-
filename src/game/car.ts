@@ -328,6 +328,9 @@ export function createLowPolyCar(
     amberMat,
   );
 
+  const stockWingGroup = new THREE.Group();
+  bodyGroup.add(stockWingGroup);
+
   const trackAndAdd = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, cast = true) => {
     disposables.push(geo);
     const m = new THREE.Mesh(geo, mat);
@@ -335,6 +338,16 @@ export function createLowPolyCar(
     m.castShadow = cast;
     m.receiveShadow = true;
     bodyGroup.add(m);
+    return m;
+  };
+
+  const trackStockWing = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, cast = true) => {
+    disposables.push(geo);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = cast;
+    m.receiveShadow = true;
+    stockWingGroup.add(m);
     return m;
   };
 
@@ -365,12 +378,12 @@ export function createLowPolyCar(
     trackAndAdd(cabGeo, glassMat, 0, 0.9, -0.15);
     trackAndAdd(new THREE.BoxGeometry(1.38, 0.12, 0.98), paintMat, 0, 1.46, -0.18, false);
 
-    trackAndAdd(new THREE.BoxGeometry(0.12, 0.54, 0.34), darkTrimMat, -0.62, 1.18, -1.78, false);
-    trackAndAdd(new THREE.BoxGeometry(0.12, 0.54, 0.34), darkTrimMat, 0.62, 1.18, -1.78, false);
-    const wing = trackAndAdd(new THREE.BoxGeometry(2.26, 0.12, 0.54), paintMat, 0, 1.46, -1.86);
+    trackStockWing(new THREE.BoxGeometry(0.12, 0.54, 0.34), darkTrimMat, -0.62, 1.18, -1.78, false);
+    trackStockWing(new THREE.BoxGeometry(0.12, 0.54, 0.34), darkTrimMat, 0.62, 1.18, -1.78, false);
+    const wing = trackStockWing(new THREE.BoxGeometry(2.26, 0.12, 0.54), paintMat, 0, 1.46, -1.86);
     wing.rotation.x = 0.08;
-    trackAndAdd(new THREE.BoxGeometry(0.08, 0.34, 0.62), darkTrimMat, -1.14, 1.46, -1.86, false);
-    trackAndAdd(new THREE.BoxGeometry(0.08, 0.34, 0.62), darkTrimMat, 1.14, 1.46, -1.86, false);
+    trackStockWing(new THREE.BoxGeometry(0.08, 0.34, 0.62), darkTrimMat, -1.14, 1.46, -1.86, false);
+    trackStockWing(new THREE.BoxGeometry(0.08, 0.34, 0.62), darkTrimMat, 1.14, 1.46, -1.86, false);
 
     trackAndAdd(new THREE.BoxGeometry(0.46, 0.16, 0.12), headlightMat, -0.64, 0.72, 2.06, false);
     trackAndAdd(new THREE.BoxGeometry(0.46, 0.16, 0.12), headlightMat, 0.64, 0.72, 2.06, false);
@@ -403,7 +416,7 @@ export function createLowPolyCar(
     cabGeo.rotateY(Math.PI / 2);
     trackAndAdd(cabGeo, glassMat, 0, 1.02, -0.32);
     trackAndAdd(new THREE.BoxGeometry(1.6, 0.12, 0.96), paintMat, 0, 1.56, -0.38, false);
-    const lip = trackAndAdd(new THREE.BoxGeometry(2.18, 0.26, 0.22), darkTrimMat, 0, 1.12, -2.14);
+    const lip = trackStockWing(new THREE.BoxGeometry(2.18, 0.26, 0.22), darkTrimMat, 0, 1.12, -2.14);
     lip.rotation.x = -0.32;
 
     trackAndAdd(new THREE.BoxGeometry(0.42, 0.22, 0.12), headlightMat, -0.76, 0.78, 2.21, false);
@@ -440,9 +453,9 @@ export function createLowPolyCar(
     trackAndAdd(glassGeo, glassMat, 0, 0.94, -0.04);
 
     trackAndAdd(new THREE.BoxGeometry(2.28, 0.12, 4.46), darkTrimMat, 0, 0.32, 0, false);
-    trackAndAdd(new THREE.BoxGeometry(0.14, 0.48, 0.88), darkTrimMat, -0.96, 1.12, -1.78);
-    trackAndAdd(new THREE.BoxGeometry(0.14, 0.48, 0.88), darkTrimMat, 0.96, 1.12, -1.78);
-    trackAndAdd(new THREE.BoxGeometry(2.22, 0.08, 0.42), headlightMat, 0, 1.34, -2.02, false);
+    trackStockWing(new THREE.BoxGeometry(0.14, 0.48, 0.88), darkTrimMat, -0.96, 1.12, -1.78);
+    trackStockWing(new THREE.BoxGeometry(0.14, 0.48, 0.88), darkTrimMat, 0.96, 1.12, -1.78);
+    trackStockWing(new THREE.BoxGeometry(2.22, 0.08, 0.42), headlightMat, 0, 1.34, -2.02, false);
 
     trackAndAdd(new THREE.BoxGeometry(1.98, 0.11, 0.1), headlightMat, 0, 0.62, 2.2, false);
     trackAndAdd(new THREE.BoxGeometry(2.02, 0.13, 0.1), taillightMat, 0, 0.82, -2.14, false);
@@ -478,12 +491,12 @@ export function createLowPolyCar(
     trackAndAdd(new THREE.BoxGeometry(0.38, 0.68, 0.95), paintMat, 0, 0.98, -0.78);
     trackAndAdd(new THREE.BoxGeometry(0.18, 0.46, 1.1), stripeMat, 0, 1.08, -1.25, false);
     // Tall twin-element DRS rear wing
-    trackAndAdd(new THREE.BoxGeometry(0.1, 0.88, 0.36), darkTrimMat, -0.32, 1.0, -1.96, false);
-    trackAndAdd(new THREE.BoxGeometry(0.1, 0.88, 0.36), darkTrimMat, 0.32, 1.0, -1.96, false);
-    trackAndAdd(new THREE.BoxGeometry(2.22, 0.1, 0.46), paintMat, 0, 1.38, -2.02);
-    trackAndAdd(new THREE.BoxGeometry(2.22, 0.08, 0.26), stripeMat, 0, 1.54, -2.08, false);
-    trackAndAdd(new THREE.BoxGeometry(0.08, 0.66, 0.62), darkTrimMat, -1.12, 1.36, -2.02, false);
-    trackAndAdd(new THREE.BoxGeometry(0.08, 0.66, 0.62), darkTrimMat, 1.12, 1.36, -2.02, false);
+    trackStockWing(new THREE.BoxGeometry(0.1, 0.88, 0.36), darkTrimMat, -0.32, 1.0, -1.96, false);
+    trackStockWing(new THREE.BoxGeometry(0.1, 0.88, 0.36), darkTrimMat, 0.32, 1.0, -1.96, false);
+    trackStockWing(new THREE.BoxGeometry(2.22, 0.1, 0.46), paintMat, 0, 1.38, -2.02);
+    trackStockWing(new THREE.BoxGeometry(2.22, 0.08, 0.26), stripeMat, 0, 1.54, -2.08, false);
+    trackStockWing(new THREE.BoxGeometry(0.08, 0.66, 0.62), darkTrimMat, -1.12, 1.36, -2.02, false);
+    trackStockWing(new THREE.BoxGeometry(0.08, 0.66, 0.62), darkTrimMat, 1.12, 1.36, -2.02, false);
     // Central F1 flashing rain taillight
     trackAndAdd(new THREE.BoxGeometry(0.24, 0.24, 0.12), taillightMat, 0, 0.56, -2.14, false);
   } else if (carId === 'starlight-gt') {
@@ -516,11 +529,11 @@ export function createLowPolyCar(
     const canopy = trackAndAdd(canopyGeo, glassMat, 0, 0.96, 0.04);
     canopy.scale.set(0.88, 0.5, 1.48);
     // Floating twin swan-neck gold aero fins
-    trackAndAdd(new THREE.BoxGeometry(0.12, 0.56, 1.2), stripeMat, -0.84, 1.18, -1.68, false);
-    trackAndAdd(new THREE.BoxGeometry(0.12, 0.56, 1.2), stripeMat, 0.84, 1.18, -1.68, false);
-    const starWing = trackAndAdd(new THREE.BoxGeometry(2.44, 0.1, 0.48), paintMat, 0, 1.48, -2.02);
+    trackStockWing(new THREE.BoxGeometry(0.12, 0.56, 1.2), stripeMat, -0.84, 1.18, -1.68, false);
+    trackStockWing(new THREE.BoxGeometry(0.12, 0.56, 1.2), stripeMat, 0.84, 1.18, -1.68, false);
+    const starWing = trackStockWing(new THREE.BoxGeometry(2.44, 0.1, 0.48), paintMat, 0, 1.48, -2.02);
     starWing.rotation.x = 0.08;
-    trackAndAdd(new THREE.BoxGeometry(2.48, 0.06, 0.14), headlightMat, 0, 1.54, -2.18, false);
+    trackStockWing(new THREE.BoxGeometry(2.48, 0.06, 0.14), headlightMat, 0, 1.54, -2.18, false);
     // Glowing diamond front blades & twin halo ring taillights
     trackAndAdd(new THREE.BoxGeometry(0.68, 0.12, 0.12), headlightMat, -0.68, 0.62, 2.28, false);
     trackAndAdd(new THREE.BoxGeometry(0.68, 0.12, 0.12), headlightMat, 0.68, 0.62, 2.28, false);
@@ -560,12 +573,12 @@ export function createLowPolyCar(
     const cab = trackAndAdd(fCab, glassMat, 0, 0.96, 0.08);
     cab.scale.set(0.95, 0.46, 1.0);
     // Twin angled V-tail stealth stabilizer fins
-    const finL = trackAndAdd(new THREE.BoxGeometry(0.12, 0.85, 1.15), paintMat, -0.78, 1.12, -1.68, false);
+    const finL = trackStockWing(new THREE.BoxGeometry(0.12, 0.85, 1.15), paintMat, -0.78, 1.12, -1.68, false);
     finL.rotation.z = 0.42;
-    const finR = trackAndAdd(new THREE.BoxGeometry(0.12, 0.85, 1.15), paintMat, 0.78, 1.12, -1.68, false);
+    const finR = trackStockWing(new THREE.BoxGeometry(0.12, 0.85, 1.15), paintMat, 0.78, 1.12, -1.68, false);
     finR.rotation.z = -0.42;
-    trackAndAdd(new THREE.BoxGeometry(0.08, 0.75, 0.14), stripeMat, -0.94, 1.12, -2.18, false).rotation.z = 0.42;
-    trackAndAdd(new THREE.BoxGeometry(0.08, 0.75, 0.14), stripeMat, 0.94, 1.12, -2.18, false).rotation.z = -0.42;
+    trackStockWing(new THREE.BoxGeometry(0.08, 0.75, 0.14), stripeMat, -0.94, 1.12, -2.18, false).rotation.z = 0.42;
+    trackStockWing(new THREE.BoxGeometry(0.08, 0.75, 0.14), stripeMat, 0.94, 1.12, -2.18, false).rotation.z = -0.42;
     // Recessed chevron light blades
     trackAndAdd(new THREE.BoxGeometry(0.62, 0.1, 0.1), headlightMat, -0.68, 0.56, 2.22, false);
     trackAndAdd(new THREE.BoxGeometry(0.62, 0.1, 0.1), headlightMat, 0.68, 0.56, 2.22, false);
@@ -631,10 +644,10 @@ export function createLowPolyCar(
     trackAndAdd(new THREE.BoxGeometry(0.1, 0.62, 1.75), paintMat, 0, 1.06, -1.2, false);
     trackAndAdd(new THREE.BoxGeometry(0.12, 0.14, 1.85), stripeMat, 0, 1.38, -1.2, false);
     // Wide swan-neck glowing aurora wing
-    trackAndAdd(new THREE.BoxGeometry(0.08, 0.54, 0.38), darkTrimMat, -0.58, 1.18, -1.96, false);
-    trackAndAdd(new THREE.BoxGeometry(0.08, 0.54, 0.38), darkTrimMat, 0.58, 1.18, -1.96, false);
-    trackAndAdd(new THREE.BoxGeometry(2.46, 0.09, 0.46), paintMat, 0, 1.44, -2.1, false);
-    trackAndAdd(new THREE.BoxGeometry(2.5, 0.06, 0.14), headlightMat, 0, 1.48, -2.28, false);
+    trackStockWing(new THREE.BoxGeometry(0.08, 0.54, 0.38), darkTrimMat, -0.58, 1.18, -1.96, false);
+    trackStockWing(new THREE.BoxGeometry(0.08, 0.54, 0.38), darkTrimMat, 0.58, 1.18, -1.96, false);
+    trackStockWing(new THREE.BoxGeometry(2.46, 0.09, 0.46), paintMat, 0, 1.44, -2.1, false);
+    trackStockWing(new THREE.BoxGeometry(2.5, 0.06, 0.14), headlightMat, 0, 1.48, -2.28, false);
     trackAndAdd(new THREE.BoxGeometry(2.16, 0.09, 0.1), headlightMat, 0, 0.5, 2.38, false);
     trackAndAdd(new THREE.BoxGeometry(2.2, 0.1, 0.1), taillightMat, 0, 0.64, -2.32, false);
   } else if (carId === 'solaris-ronin') {
@@ -668,11 +681,11 @@ export function createLowPolyCar(
     trackAndAdd(new THREE.BoxGeometry(1.42, 0.1, 1.1), paintMat, 0, 1.38, -0.15, false);
     trackAndAdd(new THREE.BoxGeometry(0.16, 0.22, 3.6), stripeMat, 0, 1.46, -0.58, false);
     // Giant samurai dual-blade rear GT wing
-    trackAndAdd(new THREE.BoxGeometry(0.1, 0.76, 0.42), stripeMat, -0.82, 1.18, -1.92, false);
-    trackAndAdd(new THREE.BoxGeometry(0.1, 0.76, 0.42), stripeMat, 0.82, 1.18, -1.92, false);
-    const rWing = trackAndAdd(new THREE.BoxGeometry(2.74, 0.1, 0.54), darkTrimMat, 0, 1.56, -2.02);
+    trackStockWing(new THREE.BoxGeometry(0.1, 0.76, 0.42), stripeMat, -0.82, 1.18, -1.92, false);
+    trackStockWing(new THREE.BoxGeometry(0.1, 0.76, 0.42), stripeMat, 0.82, 1.18, -1.92, false);
+    const rWing = trackStockWing(new THREE.BoxGeometry(2.74, 0.1, 0.54), darkTrimMat, 0, 1.56, -2.02);
     rWing.rotation.x = 0.08;
-    trackAndAdd(new THREE.BoxGeometry(2.76, 0.06, 0.14), stripeMat, 0, 1.62, -2.2, false);
+    trackStockWing(new THREE.BoxGeometry(2.76, 0.06, 0.14), stripeMat, 0, 1.62, -2.2, false);
     // Slotted golden headlight & cyber taillight bars
     trackAndAdd(new THREE.BoxGeometry(0.76, 0.1, 0.1), headlightMat, -0.78, 0.62, 2.34, false);
     trackAndAdd(new THREE.BoxGeometry(0.76, 0.1, 0.1), headlightMat, 0.78, 0.62, 2.34, false);
@@ -712,11 +725,11 @@ export function createLowPolyCar(
     // Iconic hovering golden reactor ring between twin crescent rear fins
     const reactorGeo = new THREE.TorusGeometry(0.56, 0.085, 8, 20);
     trackAndAdd(reactorGeo, headlightMat, 0, 1.28, -2.02, false);
-    const finCL = trackAndAdd(new THREE.BoxGeometry(0.14, 0.72, 1.38), paintMat, -0.96, 1.24, -1.7, false);
+    const finCL = trackStockWing(new THREE.BoxGeometry(0.14, 0.72, 1.38), paintMat, -0.96, 1.24, -1.7, false);
     finCL.rotation.z = 0.22;
-    const finCR = trackAndAdd(new THREE.BoxGeometry(0.14, 0.72, 1.38), paintMat, 0.96, 1.24, -1.7, false);
+    const finCR = trackStockWing(new THREE.BoxGeometry(0.14, 0.72, 1.38), paintMat, 0.96, 1.24, -1.7, false);
     finCR.rotation.z = -0.22;
-    trackAndAdd(new THREE.BoxGeometry(2.62, 0.08, 0.36), stripeMat, 0, 1.62, -2.06, false);
+    trackStockWing(new THREE.BoxGeometry(2.62, 0.08, 0.36), stripeMat, 0, 1.62, -2.06, false);
     // Star-beam front & triple rear lightbars
     trackAndAdd(new THREE.BoxGeometry(0.88, 0.11, 0.1), headlightMat, -0.68, 0.58, 2.4, false);
     trackAndAdd(new THREE.BoxGeometry(0.88, 0.11, 0.1), headlightMat, 0.68, 0.58, 2.4, false);
@@ -747,14 +760,14 @@ export function createLowPolyCar(
     trackAndAdd(new THREE.BoxGeometry(0.14, 0.07, 4.5), stripeMat, 1.25, 0.32, 0.04, false);
     const nCan = new THREE.SphereGeometry(0.88, 12, 8);
     trackAndAdd(nCan, glassMat, 0, 0.96, 0.12).scale.set(0.88, 0.48, 1.62);
-    // Swept twin magenta cosmic wings
+    // Swept twin magenta cosmic wings (properly swept backward toward outer tips)
     for (const s of [-1, 1]) {
-      const w = trackAndAdd(new THREE.BoxGeometry(1.18, 0.09, 1.45), stripeMat, s * 1.12, 1.16, -1.68, false);
+      const w = trackStockWing(new THREE.BoxGeometry(1.18, 0.09, 1.45), stripeMat, s * 1.12, 1.16, -1.68, false);
       w.rotation.z = s * 0.28;
-      w.rotation.y = s * -0.18;
-      trackAndAdd(new THREE.BoxGeometry(0.1, 0.65, 1.28), paintMat, s * 0.72, 1.16, -1.68, false);
+      w.rotation.y = s * 0.18;
+      trackStockWing(new THREE.BoxGeometry(0.1, 0.65, 1.28), paintMat, s * 0.72, 1.16, -1.68, false);
     }
-    trackAndAdd(new THREE.BoxGeometry(2.68, 0.09, 0.36), headlightMat, 0, 1.56, -2.14, false);
+    trackStockWing(new THREE.BoxGeometry(2.68, 0.09, 0.36), headlightMat, 0, 1.56, -2.14, false);
     trackAndAdd(new THREE.BoxGeometry(2.2, 0.1, 0.1), headlightMat, 0, 0.52, 2.42, false);
     trackAndAdd(new THREE.BoxGeometry(2.3, 0.12, 0.1), taillightMat, 0, 0.68, -2.32, false);
   } else if (carId === 'chrono-hyperion') {
@@ -822,10 +835,10 @@ export function createLowPolyCar(
     trackAndAdd(new THREE.TorusGeometry(0.46, 0.06, 8, 18), taillightMat, 0, 1.38, -2.14, false);
     // Sovereign triple crown wings
     for (const s of [-1, 1]) {
-      const f = trackAndAdd(new THREE.BoxGeometry(0.14, 0.86, 1.65), stripeMat, s * 1.12, 1.34, -1.78, false);
+      const f = trackStockWing(new THREE.BoxGeometry(0.14, 0.86, 1.65), stripeMat, s * 1.12, 1.34, -1.78, false);
       f.rotation.z = s * -0.24;
     }
-    trackAndAdd(new THREE.BoxGeometry(2.94, 0.09, 0.44), stripeMat, 0, 1.72, -2.14, false);
+    trackStockWing(new THREE.BoxGeometry(2.94, 0.09, 0.44), stripeMat, 0, 1.72, -2.14, false);
     trackAndAdd(new THREE.BoxGeometry(2.4, 0.1, 0.1), headlightMat, 0, 0.56, 2.52, false);
     trackAndAdd(new THREE.BoxGeometry(2.38, 0.12, 0.1), taillightMat, 0, 0.68, -2.38, false);
   } else if (carId === 'apex-monarch') {
@@ -863,12 +876,12 @@ export function createLowPolyCar(
     trackAndAdd(new THREE.OctahedronGeometry(0.24, 0), headlightMat, 0, 1.42, -2.16, false);
     // Swept monarch golden wings + V-fins
     for (const s of [-1, 1]) {
-      const f = trackAndAdd(new THREE.BoxGeometry(0.16, 0.92, 1.78), stripeMat, s * 1.16, 1.36, -1.8, false);
+      const f = trackStockWing(new THREE.BoxGeometry(0.16, 0.92, 1.78), stripeMat, s * 1.16, 1.36, -1.8, false);
       f.rotation.z = s * -0.26;
       const canard = trackAndAdd(new THREE.BoxGeometry(0.38, 0.09, 0.58), stripeMat, s * 1.24, 0.52, 1.88, false);
       canard.rotation.z = s * 0.22;
     }
-    trackAndAdd(new THREE.BoxGeometry(3.04, 0.09, 0.48), stripeMat, 0, 1.78, -2.16, false);
+    trackStockWing(new THREE.BoxGeometry(3.04, 0.09, 0.48), stripeMat, 0, 1.78, -2.16, false);
     // Glowing golden blade headlights & twin quad taillights
     trackAndAdd(new THREE.BoxGeometry(0.95, 0.11, 0.1), headlightMat, -0.74, 0.56, 2.54, false);
     trackAndAdd(new THREE.BoxGeometry(0.95, 0.11, 0.1), headlightMat, 0.74, 0.56, 2.54, false);
@@ -1161,12 +1174,47 @@ export function createLowPolyCar(
     }
   };
 
-  // Optional aftermarket carbon / tall GT spoiler mount for Garage customization
+  // Exact per-car rear trunk deck anchor so Garage spoilers & Shop wings never float or clip
+  const rearDeckY = isTruck
+    ? 1.28
+    : isMagma
+      ? 1.12
+      : isMuscle
+        ? 1.02
+        : isFormula
+          ? 0.72
+          : isAurora
+            ? 0.84
+            : isNebula
+              ? 0.88
+              : isCelestial || isPhantom
+                ? 0.90
+                : isMonarch
+                  ? 0.96
+                  : 0.94;
+  const rearMountZ = isMuscle
+    ? -2.02
+    : isMonarch
+      ? -2.08
+      : isOmega
+        ? -2.04
+        : isAurora
+          ? -2.00
+          : isCelestial || isNebula || isChrono
+            ? -1.98
+            : isTruck || isRonin
+              ? -1.96
+              : isFormula || isStarlight
+                ? -1.94
+                : isMagma
+                  ? -1.92
+                  : -1.86;
+
+  // Optional aftermarket Carbon GT / Hyper GT spoiler anchored directly onto (0, rearDeckY, rearMountZ)
   const customWingGroup = new THREE.Group();
-  const wingZ = isLifted ? -1.96 : isFormula || isCelestial || isOmega || isMonarch ? -2.04 : -1.92;
-  const wingBaseY = isTruck ? 1.28 : isMagma ? 1.2 : isFormula ? 1.38 : 1.04;
-  const cStrutGeo = new THREE.BoxGeometry(0.11, 0.56, 0.3);
-  const cBladeGeo = new THREE.BoxGeometry(2.58, 0.1, 0.56);
+  customWingGroup.position.set(0, rearDeckY, rearMountZ);
+  const cStrutGeo = new THREE.BoxGeometry(0.11, 0.56, 0.30);
+  const cBladeGeo = new THREE.BoxGeometry(2.58, 0.10, 0.56);
   const cEndGeo = new THREE.BoxGeometry(0.08, 0.42, 0.72);
   const cMat = new THREE.MeshStandardMaterial({
     color: 0x0b1120,
@@ -1175,20 +1223,47 @@ export function createLowPolyCar(
   });
   const cAccentMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   const cStrutL = new THREE.Mesh(cStrutGeo, cMat);
-  cStrutL.position.set(-0.66, wingBaseY + 0.28, wingZ);
+  cStrutL.position.set(-0.66, 0.26, 0.02);
   const cStrutR = new THREE.Mesh(cStrutGeo, cMat);
-  cStrutR.position.set(0.66, wingBaseY + 0.28, wingZ);
+  cStrutR.position.set(0.66, 0.26, 0.02);
   const cBlade = new THREE.Mesh(cBladeGeo, cMat);
-  cBlade.position.set(0, wingBaseY + 0.58, wingZ - 0.08);
-  cBlade.rotation.x = 0.12;
+  cBlade.position.set(0, 0.56, -0.06);
+  cBlade.rotation.x = 0.10;
   const cEndL = new THREE.Mesh(cEndGeo, cAccentMat);
-  cEndL.position.set(-1.3, wingBaseY + 0.58, wingZ - 0.08);
+  cEndL.position.set(-1.30, 0.56, -0.06);
   const cEndR = new THREE.Mesh(cEndGeo, cAccentMat);
-  cEndR.position.set(1.3, wingBaseY + 0.58, wingZ - 0.08);
+  cEndR.position.set(1.30, 0.56, -0.06);
   customWingGroup.add(cStrutL, cStrutR, cBlade, cEndL, cEndR);
   customWingGroup.visible = false;
   bodyGroup.add(customWingGroup);
   disposables.push(cStrutGeo, cBladeGeo, cEndGeo, cMat, cAccentMat);
+
+  let currentSpoilerMode: CarCustomization['spoilerMode'] = 'stock';
+  let hasShopRearWing = false;
+
+  const syncWingVisibility = () => {
+    if (hasShopRearWing) {
+      // Equipped Shop Rear wing/accessory owns the rear deck cleanly with zero overlap
+      stockWingGroup.visible = false;
+      customWingGroup.visible = false;
+      return;
+    }
+    if (currentSpoilerMode === 'carbon') {
+      stockWingGroup.visible = false;
+      customWingGroup.visible = true;
+      customWingGroup.scale.set(1.0, 0.96, 1.0);
+    } else if (currentSpoilerMode === 'tall') {
+      stockWingGroup.visible = false;
+      customWingGroup.visible = true;
+      customWingGroup.scale.set(1.12, 1.38, 1.08);
+    } else if (currentSpoilerMode === 'none') {
+      stockWingGroup.visible = false;
+      customWingGroup.visible = false;
+    } else {
+      stockWingGroup.visible = true;
+      customWingGroup.visible = false;
+    }
+  };
 
   const applyCustomization = (custom?: CarCustomization) => {
     // 1. Paint color
@@ -1223,36 +1298,32 @@ export function createLowPolyCar(
     rlWheel.rotation.z = -camber;
     rrWheel.rotation.z = camber;
 
-    // 4. Aftermarket spoiler upgrade visual
-    const mode = custom?.spoilerMode ?? 'stock';
-    if (mode === 'carbon') {
-      customWingGroup.visible = true;
-      customWingGroup.scale.set(1.0, 0.92, 1.0);
-      customWingGroup.position.y = 0;
-    } else if (mode === 'tall') {
-      customWingGroup.visible = true;
-      customWingGroup.scale.set(1.16, 1.38, 1.12);
-      customWingGroup.position.y = 0.22;
-    } else {
-      customWingGroup.visible = false;
-    }
+    // 4. Aftermarket spoiler upgrade visual (zero double-wing clipping)
+    currentSpoilerMode = custom?.spoilerMode ?? 'stock';
+    syncWingVisibility();
   };
 
-  // Dynamic cosmetic & aura mount (1.52× hero scale so every crown, wing, halo & aura pops clearly!)
+  // Dynamic roof & aura mount (1.42× showcase scale) + flush-mounted rear wing anchor (1.05× at trunk deck!)
   const cosmeticMount = new THREE.Group();
-  cosmeticMount.scale.setScalar(1.52);
+  cosmeticMount.scale.setScalar(1.42);
   bodyGroup.add(cosmeticMount);
-  const roofY = (isTruck ? 2.1 : isMagma ? 1.92 : isMuscle ? 1.58 : isFormula ? 1.22 : isOmega ? 1.48 : 1.44) / 1.52;
-  const activeRigs: BuiltAccessoryRig[] = [];
+
+  const rearCosmeticMount = new THREE.Group();
+  rearCosmeticMount.position.set(0, rearDeckY, rearMountZ);
+  rearCosmeticMount.scale.setScalar(1.06);
+  bodyGroup.add(rearCosmeticMount);
+
+  const roofY = (isTruck ? 2.1 : isMagma ? 1.92 : isMuscle ? 1.58 : isFormula ? 1.22 : isOmega || isMonarch ? 1.50 : 1.44) / 1.42;
+  const activeRigs: Array<{ rig: BuiltAccessoryRig; parent: THREE.Group }> = [];
   let appliedCosmeticKey = '';
   let customGlowColor: number | null = null;
   const defaultGlowColor = underglowMat.color.getHex();
   const defaultGlowOpacity = underglowMat.opacity;
 
   const clearRigs = () => {
-    for (const r of activeRigs) {
-      cosmeticMount.remove(r.group);
-      r.dispose();
+    for (const item of activeRigs) {
+      item.parent.remove(item.rig.group);
+      item.rig.dispose();
     }
     activeRigs.length = 0;
   };
@@ -1263,13 +1334,27 @@ export function createLowPolyCar(
     appliedCosmeticKey = key;
     clearRigs();
 
-    const slots: Array<string | null> = [cosmetics.roof, cosmetics.rear, cosmetics.aura];
-    for (const id of slots) {
-      const spec = getAccessorySpec(id);
-      if (!spec) continue;
-      const rig = buildAccessoryRig(spec, roofY);
+    const roofSpec = getAccessorySpec(cosmetics.roof);
+    if (roofSpec) {
+      const rig = buildAccessoryRig(roofSpec, roofY);
       cosmeticMount.add(rig.group);
-      activeRigs.push(rig);
+      activeRigs.push({ rig, parent: cosmeticMount });
+    }
+
+    const rearSpec = getAccessorySpec(cosmetics.rear);
+    hasShopRearWing = Boolean(rearSpec);
+    if (rearSpec) {
+      const rig = buildAccessoryRig(rearSpec, roofY);
+      rearCosmeticMount.add(rig.group);
+      activeRigs.push({ rig, parent: rearCosmeticMount });
+    }
+    syncWingVisibility();
+
+    const auraSpec = getAccessorySpec(cosmetics.aura);
+    if (auraSpec) {
+      const rig = buildAccessoryRig(auraSpec, roofY);
+      cosmeticMount.add(rig.group);
+      activeRigs.push({ rig, parent: cosmeticMount });
     }
 
     const glowSpec = getAccessorySpec(cosmetics.underglow);
@@ -1294,7 +1379,7 @@ export function createLowPolyCar(
     if (activeRigs.length === 0) return;
     const pulse = 0.94 + Math.sin(elapsed * 6.0) * 0.12;
     for (let i = 0; i < activeRigs.length; i++) {
-      const rig = activeRigs[i];
+      const { rig } = activeRigs[i];
       for (let j = 0; j < rig.orbiters.length; j++) {
         rig.orbiters[j].rotation.y += dt * (j % 2 === 0 ? 2.4 : -3.1);
       }

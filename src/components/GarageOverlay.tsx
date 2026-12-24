@@ -11,6 +11,8 @@ import {
   Sliders,
   Sparkles,
   Wrench,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   CAR_CATALOG,
@@ -24,6 +26,7 @@ import {
   GarageCameraPreset,
   getCarSpec,
   getPlayerTitle,
+  MAX_CAR_UPGRADE_LEVEL,
   PAINT_SWATCHES,
   PlayerTitleId,
   RIM_SWATCHES,
@@ -39,9 +42,11 @@ interface GarageOverlayProps {
   playerLevel: number;
   carCustomizations: Partial<Record<CarId, CarCustomization>>;
   cameraPreset: GarageCameraPreset;
+  garageZoom: number;
   onSelectCar: (id: CarId) => void;
   onBuyOrEquip: (id: CarId) => void;
   onCameraPreset: (preset: GarageCameraPreset) => void;
+  onAdjustZoom: (delta: number) => void;
   onCustomizeCar: (carId: CarId, patch: Partial<Omit<CarCustomization, 'upgrades'>>) => void;
   onBuyUpgrade: (carId: CarId, key: keyof CarUpgrades) => { ok: boolean; message: string };
   onOpenTricks: () => void;
@@ -81,6 +86,7 @@ const StatBar: React.FC<{
 };
 
 const CAMERA_PRESETS: ReadonlyArray<{ id: GarageCameraPreset; label: string }> = [
+  { id: 'wide', label: 'Outside' },
   { id: 'overview', label: 'Orbit' },
   { id: 'front', label: 'Front' },
   { id: 'rear', label: 'Rear' },
@@ -110,9 +116,11 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
   playerLevel,
   carCustomizations,
   cameraPreset,
+  garageZoom,
   onSelectCar,
   onBuyOrEquip,
   onCameraPreset,
+  onAdjustZoom,
   onCustomizeCar,
   onBuyUpgrade,
   onOpenTricks,
@@ -131,15 +139,25 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
   const canAfford = totalCoins >= spec.price;
   const canBuy = !ownerLocked && levelMet && canAfford;
 
-  const custom: CarCustomization = carCustomizations[spec.id] ?? DEFAULT_CAR_CUSTOMIZATION;
+  const rawCustom = carCustomizations[spec.id];
+  const custom: CarCustomization = rawCustom
+    ? {
+        ...DEFAULT_CAR_CUSTOMIZATION,
+        ...rawCustom,
+        upgrades: {
+          ...DEFAULT_CAR_CUSTOMIZATION.upgrades,
+          ...(rawCustom.upgrades ?? {}),
+        },
+      }
+    : DEFAULT_CAR_CUSTOMIZATION;
   const effectiveStats = computeEffectiveCarStats(spec, custom);
 
-  const previewStats = hoveredUpgrade && custom.upgrades[hoveredUpgrade] < 3
+  const previewStats = hoveredUpgrade && (custom.upgrades[hoveredUpgrade] ?? 0) < MAX_CAR_UPGRADE_LEVEL
     ? computeEffectiveCarStats(spec, {
         ...custom,
         upgrades: {
           ...custom.upgrades,
-          [hoveredUpgrade]: custom.upgrades[hoveredUpgrade] + 1,
+          [hoveredUpgrade]: (custom.upgrades[hoveredUpgrade] ?? 0) + 1,
         },
       })
     : undefined;
@@ -205,8 +223,8 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
         </div>
       </div>
 
-      {/* Camera Preset Bar floating cleanly in upper showcase zone */}
-      <div className="pointer-events-auto mx-auto mb-auto mt-2.5 flex items-center gap-1 rounded-2xl bg-slate-950/76 p-1 ring-1 ring-white/15 shadow-lg sm:mt-3">
+      {/* Camera Preset Bar + Zoom Controls floating cleanly in upper showcase zone */}
+      <div className="pointer-events-auto mx-auto mb-auto mt-2.5 flex max-w-full flex-wrap items-center justify-center gap-1 rounded-2xl bg-slate-950/76 p-1 ring-1 ring-white/15 shadow-lg sm:mt-3">
         <span className="hidden items-center gap-1 px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 sm:flex">
           <Camera className="h-3.5 w-3.5 text-sky-300" />
           Cam
@@ -218,7 +236,7 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
               key={cam.id}
               type="button"
               onClick={() => onCameraPreset(cam.id)}
-              className={`min-h-[32px] rounded-xl px-3 font-display text-[11px] font-extrabold tracking-wide transition active:scale-95 ${
+              className={`min-h-[32px] rounded-xl px-2.5 font-display text-[11px] font-extrabold tracking-wide transition active:scale-95 sm:px-3 ${
                 active
                   ? 'bg-sky-400 text-slate-950 shadow-[0_0_12px_rgba(56,189,248,0.45)]'
                   : 'text-slate-300 hover:bg-white/10 hover:text-white'
@@ -228,6 +246,30 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
             </button>
           );
         })}
+        <span className="mx-0.5 h-4 w-px bg-white/15" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={() => onAdjustZoom(0.28)}
+          disabled={garageZoom >= 2.44}
+          aria-label="Zoom out"
+          title="Zoom out outside car"
+          className="flex h-[32px] w-[32px] items-center justify-center rounded-xl text-slate-200 transition hover:bg-white/10 hover:text-white active:scale-90 disabled:opacity-35"
+        >
+          <ZoomOut className="h-3.5 w-3.5" />
+        </button>
+        <span className="min-w-[34px] text-center font-display text-[10px] font-extrabold tabular-nums text-sky-300">
+          {Math.round((1 / Math.max(0.4, garageZoom)) * 100)}%
+        </span>
+        <button
+          type="button"
+          onClick={() => onAdjustZoom(-0.25)}
+          disabled={garageZoom <= 0.56}
+          aria-label="Zoom in"
+          title="Zoom in closer"
+          className="flex h-[32px] w-[32px] items-center justify-center rounded-xl text-slate-200 transition hover:bg-white/10 hover:text-white active:scale-90 disabled:opacity-35"
+        >
+          <ZoomIn className="h-3.5 w-3.5" />
+        </button>
       </div>
 
       {/* Bottom Showroom Selector & Customization Drawer */}
@@ -516,37 +558,38 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2">
                   {UPGRADE_META.map((u) => {
-                    const lv = custom.upgrades[u.key];
-                    const maxed = lv >= 3;
+                    const lv = custom.upgrades[u.key] ?? 0;
+                    const maxed = lv >= MAX_CAR_UPGRADE_LEVEL;
                     const cost = maxed ? 0 : u.costs[lv];
                     const affordable = totalCoins >= cost;
                     return (
                       <div
                         key={u.key}
+                        title={u.desc}
                         onMouseEnter={() => setHoveredUpgrade(u.key)}
                         onMouseLeave={() => setHoveredUpgrade(null)}
-                        className="flex items-center justify-between gap-2 rounded-2xl bg-white/[0.06] px-2.5 py-2 ring-1 ring-white/12"
+                        className="flex items-center justify-between gap-1.5 rounded-2xl bg-white/[0.06] px-2.5 py-2 ring-1 ring-white/12"
                       >
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             <span
-                              className="h-2 w-2 rounded-full"
+                              className="h-2 w-2 shrink-0 rounded-full"
                               style={{ backgroundColor: u.colorHex }}
                             />
-                            <span className="font-display text-xs font-extrabold text-white">
+                            <span className="truncate font-display text-[11px] font-extrabold text-white">
                               {u.label}
                             </span>
-                            <span className="font-display text-[10px] font-bold text-slate-400">
-                              Lv.{lv}/3
+                            <span className="shrink-0 font-display text-[9px] font-bold text-slate-400">
+                              {lv}/{MAX_CAR_UPGRADE_LEVEL}
                             </span>
                           </div>
-                          <div className="mt-1 flex gap-1">
-                            {[0, 1, 2].map((pip) => (
+                          <div className="mt-1 flex gap-0.5">
+                            {[0, 1, 2, 3, 4].map((pip) => (
                               <span
                                 key={pip}
-                                className="h-1.5 w-5 rounded-full transition-colors"
+                                className="h-1.5 w-3 rounded-full transition-colors"
                                 style={{
                                   backgroundColor: pip < lv ? u.colorHex : 'rgba(255,255,255,0.14)',
                                 }}
@@ -559,7 +602,7 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
                           type="button"
                           disabled={maxed || !isUnlocked}
                           onClick={() => handleUpgrade(u.key)}
-                          className={`flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl px-2.5 font-display text-[11px] font-extrabold transition active:scale-95 ${
+                          className={`flex min-h-[32px] shrink-0 items-center gap-1 rounded-xl px-2 font-display text-[10px] font-extrabold transition active:scale-95 ${
                             maxed
                               ? 'bg-emerald-500/20 text-emerald-300'
                               : !isUnlocked

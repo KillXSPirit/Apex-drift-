@@ -61,6 +61,7 @@ import {
   HYPER_SNAP_WINDOW,
   isBossLevel,
   LevelThemeSpec,
+  MAX_CAR_UPGRADE_LEVEL,
   OverlaySettings,
   PerfAssistantActionId,
   PLAYER_TITLES,
@@ -196,6 +197,7 @@ export class HyperDriftEngine {
   private returnPhaseFromGarage: GamePhase = 'title';
   private garageCarId: CarId;
   private garageCameraPreset: GarageCameraPreset = 'overview';
+  private garageZoom = 1.0;
 
   // 3D Garage Turntable Showroom (elevated above the cloud sea)
   private garageGroup = new THREE.Group();
@@ -206,6 +208,9 @@ export class HyperDriftEngine {
   private garageDragging = false;
   private garagePointerId: number | null = null;
   private garageLastX = 0;
+  private garagePointers = new Map<number, { x: number; y: number }>();
+  private garagePinchDist = 0;
+  private garageLastZoomEmit = 1.0;
   private garageCamPos = new THREE.Vector3();
   private garageCamLook = new THREE.Vector3();
 
@@ -553,7 +558,16 @@ export class HyperDriftEngine {
 
   private getCarCustomization(carId: CarId): CarCustomization {
     const existing = this.save.carCustomizations?.[carId];
-    if (existing) return existing;
+    if (existing) {
+      return {
+        ...DEFAULT_CAR_CUSTOMIZATION,
+        ...existing,
+        upgrades: {
+          ...DEFAULT_CAR_CUSTOMIZATION.upgrades,
+          ...(existing.upgrades ?? {}),
+        },
+      };
+    }
     return {
       ...DEFAULT_CAR_CUSTOMIZATION,
       upgrades: { ...DEFAULT_CAR_CUSTOMIZATION.upgrades },
@@ -1273,7 +1287,21 @@ export class HyperDriftEngine {
   public setGarageCameraPreset(preset: GarageCameraPreset): void {
     this.sound.unlock();
     this.sound.playClick(1.1);
+    if (preset === 'wide') {
+      this.garageZoom = 1.75;
+    } else if (this.garageCameraPreset === 'wide') {
+      this.garageZoom = 1.0;
+    }
     this.garageCameraPreset = preset;
+    this.garageLastZoomEmit = this.garageZoom;
+    this.emitHud();
+  }
+
+  public adjustGarageZoom(delta: number): void {
+    this.sound.unlock();
+    this.sound.playClick(delta < 0 ? 1.14 : 0.95);
+    this.garageZoom = Math.round(THREE.MathUtils.clamp(this.garageZoom + delta, 0.55, 2.45) * 100) / 100;
+    this.garageLastZoomEmit = this.garageZoom;
     this.emitHud();
   }
 
@@ -1298,8 +1326,8 @@ export class HyperDriftEngine {
     const meta = UPGRADE_META.find((u) => u.key === key);
     if (!meta) return { ok: false, message: 'Upgrade not found.' };
     const prev = this.getCarCustomization(carId);
-    const level = prev.upgrades[key];
-    if (level >= 3) return { ok: false, message: `${meta.label} already maxed!` };
+    const level = prev.upgrades[key] ?? 0;
+    if (level >= MAX_CAR_UPGRADE_LEVEL) return { ok: false, message: `${meta.label} already maxed!` };
     const cost = meta.costs[level];
     if (this.save.coins < cost) {
       this.sound.playImpact(0.32);
@@ -1546,6 +1574,10 @@ export class HyperDriftEngine {
     this.phase = 'garage';
     this.garageCarId = this.save.equippedCarId;
     this.garageCameraPreset = 'overview';
+    this.garageZoom = 1.0;
+    this.garageLastZoomEmit = 1.0;
+    this.garagePointers.clear();
+    this.garagePinchDist = 0;
     this.garageGroup.visible = true;
     this.garageVelRotY = 0.6;
     this.garageCamPos.set(this.garageOrigin.x, this.garageOrigin.y + 4.1, this.garageOrigin.z + 11.8);
@@ -2067,6 +2099,7 @@ export class HyperDriftEngine {
 
     const dom = this.renderer.domElement;
     dom.addEventListener('pointerdown', this.handleCanvasPointerDown, { passive: false });
+    dom.addEventListener('wheel', this.handleCanvasWheel, { passive: false });
     window.addEventListener('pointermove', this.handleCanvasPointerMove, { passive: false });
     window.addEventListener('pointerup', this.handleCanvasPointerUp, { passive: false });
     window.addEventListener('pointercancel', this.handleCanvasPointerUp, { passive: false });
@@ -2109,16 +2142,41 @@ export class HyperDriftEngine {
   private handleCanvasPointerDown = (e: PointerEvent): void => {
     this.sound.unlock();
     if (this.phase === 'garage') {
-      this.garageDragging = true;
-      this.garagePointerId = e.pointerId;
-      this.garageLastX = e.clientX;
-      this.garageVelRotY = 0;
+      this.garagePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.garagePointers.size === 1) {
+        this.garageDragging = true;
+        this.garagePointerId = e.pointerId;
+        this.garageLastX = e.clientX;
+        this.garageVelRotY = 0;
+      } else if (this.garagePointers.size >= 2) {
+        this.garageDragging = false;
+        this.garagePointerId = null;
+        const pts = Array.from(this.garagePointers.values());
+        this.garagePinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      }
     }
   };
 
   private handleCanvasPointerMove = (e: PointerEvent): void => {
-    if (!this.garageDragging || e.pointerId !== this.garagePointerId) return;
     if (this.phase !== 'garage') return;
+    if (this.garagePointers.has(e.pointerId)) {
+      this.garagePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (this.garagePointers.size >= 2) {
+      const pts = Array.from(this.garagePointers.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (this.garagePinchDist > 4 && dist > 4) {
+        const delta = (this.garagePinchDist - dist) * 0.0058;
+        this.garageZoom = THREE.MathUtils.clamp(this.garageZoom + delta, 0.55, 2.45);
+        if (Math.abs(this.garageZoom - this.garageLastZoomEmit) >= 0.03) {
+          this.garageLastZoomEmit = this.garageZoom;
+          this.emitHud();
+        }
+      }
+      this.garagePinchDist = dist;
+      return;
+    }
+    if (!this.garageDragging || e.pointerId !== this.garagePointerId) return;
     const dx = e.clientX - this.garageLastX;
     this.garageLastX = e.clientX;
     this.garageRotY += dx * 0.011;
@@ -2126,9 +2184,36 @@ export class HyperDriftEngine {
   };
 
   private handleCanvasPointerUp = (e: PointerEvent): void => {
-    if (this.garagePointerId !== null && e.pointerId !== this.garagePointerId) return;
-    this.garageDragging = false;
-    this.garagePointerId = null;
+    this.garagePointers.delete(e.pointerId);
+    if (this.garagePointers.size === 1) {
+      const [remId, remPos] = Array.from(this.garagePointers.entries())[0];
+      this.garageDragging = true;
+      this.garagePointerId = remId;
+      this.garageLastX = remPos.x;
+      this.garagePinchDist = 0;
+      return;
+    }
+    if (this.garagePointers.size === 0) {
+      this.garageDragging = false;
+      this.garagePointerId = null;
+      this.garagePinchDist = 0;
+      const rounded = Math.round(this.garageZoom * 100) / 100;
+      if (rounded !== this.garageLastZoomEmit) {
+        this.garageZoom = rounded;
+        this.garageLastZoomEmit = rounded;
+        this.emitHud();
+      }
+    }
+  };
+
+  private handleCanvasWheel = (e: WheelEvent): void => {
+    if (this.phase !== 'garage') return;
+    e.preventDefault();
+    const step = Math.sign(e.deltaY) * 0.14;
+    if (step === 0) return;
+    this.garageZoom = Math.round(THREE.MathUtils.clamp(this.garageZoom + step, 0.55, 2.45) * 100) / 100;
+    this.garageLastZoomEmit = this.garageZoom;
+    this.emitHud();
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -2361,7 +2446,7 @@ export class HyperDriftEngine {
 
   private updateGarage(dt: number): void {
     const preset = this.garageCameraPreset;
-    if (!this.garageDragging && preset === 'overview') {
+    if (!this.garageDragging && (preset === 'overview' || preset === 'wide')) {
       this.garageRotY += this.garageVelRotY * dt + dt * 0.34;
       this.garageVelRotY = THREE.MathUtils.damp(this.garageVelRotY, 0, 4.2, dt);
     } else if (!this.garageDragging) {
@@ -2376,13 +2461,18 @@ export class HyperDriftEngine {
     this.garageTurntable.rotation.y = this.garageRotY;
     this.garagePreviewCar?.updateCosmetics(dt, this.elapsedClock);
 
-    // Smooth cinematic camera presets (Overview / Front / Rear / Wheels)
+    // Smooth cinematic camera presets (Outside / Orbit / Front / Rear / Wheels) + pinch/wheel zoom
     const isPortrait = this.camera.aspect < 1;
     let dDist = isPortrait ? 13.6 : 11.2;
     let dY = isPortrait ? 4.3 : 3.7;
     let dLookY = 0.35;
     let dFov = isPortrait ? 52 : 44;
-    if (preset === 'front') {
+    if (preset === 'wide') {
+      dDist = isPortrait ? 13.8 : 11.4;
+      dY = isPortrait ? 4.4 : 3.8;
+      dLookY = 0.55;
+      dFov = isPortrait ? 54 : 47;
+    } else if (preset === 'front') {
       dDist = isPortrait ? 9.8 : 7.8;
       dY = 2.4;
       dLookY = 0.85;
@@ -2397,6 +2487,11 @@ export class HyperDriftEngine {
       dY = 1.45;
       dLookY = 0.52;
       dFov = 40;
+    }
+    dDist *= this.garageZoom;
+    dY *= 0.45 + 0.55 * this.garageZoom;
+    if (this.garageZoom > 1.2) {
+      dFov += Math.min(8, (this.garageZoom - 1.2) * 5.5);
     }
     const swayX = Math.sin(this.elapsedClock * 0.65) * 0.25;
     this._desiredCamPos.set(this.garageOrigin.x + swayX, this.garageOrigin.y + dY, this.garageOrigin.z + dDist);
@@ -2450,9 +2545,10 @@ export class HyperDriftEngine {
 
   private gainFever(amount: number): void {
     if (this.phase !== 'racing' || this.feverActiveTimer > 0) return;
-    this.feverCharge = Math.min(1, this.feverCharge + amount);
+    const nitrousLv = this.player ? this.getCarCustomization(this.player.carId).upgrades.nitrous : 0;
+    this.feverCharge = Math.min(1, this.feverCharge + amount * (1 + nitrousLv * 0.09));
     if (this.feverCharge >= 1) {
-      this.feverActiveTimer = 8.0;
+      this.feverActiveTimer = 8.0 + nitrousLv * 0.5;
       this.callbacks.onBoostBurst('snap');
       this.sound.playHyperSnap();
       haptics.trigger('boost');
@@ -3058,7 +3154,9 @@ export class HyperDriftEngine {
       if (car.boostTimer > 0) car.boostTimer = Math.max(0, car.boostTimer - dt);
       if (car.hyperSnapTimer > 0) car.hyperSnapTimer = Math.max(0, car.hyperSnapTimer - dt);
 
-      const upgrades = car.isPlayer ? this.getCarCustomization(car.carId).upgrades : { engine: 0, tires: 0, turbo: 0, aero: 0 };
+      const upgrades = car.isPlayer
+        ? this.getCarCustomization(car.carId).upgrades
+        : { engine: 0, tires: 0, turbo: 0, aero: 0, nitrous: 0, driftCore: 0 };
 
       if (car.isDrifting) {
         // Deep drift angles charge faster (0.9x → 1.48x) + turbo upgrade bonus!
@@ -3083,7 +3181,8 @@ export class HyperDriftEngine {
           const angleDeg = Math.abs((car.driftAngle * 180) / Math.PI);
           const mph = this.computeSpeedMph(car.velS);
           const feverScoreMult = this.feverActiveTimer > 0 ? 1.5 : 1.0;
-          const rate = 240 * (0.65 + angleDeg / 38) * (0.7 + mph / 160) * feverScoreMult;
+          const gyroScoreMult = 1 + upgrades.driftCore * 0.10;
+          const rate = 240 * (0.65 + angleDeg / 38) * (0.7 + mph / 160) * feverScoreMult * gyroScoreMult;
           this.liveDriftScore += rate * dt * this.driftMultiplier;
           this.gainFever(dt * (0.055 + (angleDeg / 45) * 0.04));
           this.updateChallengeProgress();
@@ -3200,7 +3299,7 @@ export class HyperDriftEngine {
           car.driftCharged ? 3 : car.driftCharge >= 0.7 ? 2 : car.driftCharge >= 0.36 ? 1 : 0;
         if (releaseTier > 0 && !car.airborne && wasDrifting) {
           const boostDir = Math.sign(car.driftAngle || car.steer) || 1;
-          const mult = spec ? spec.boostPower * 0.94 + 0.06 : 1;
+          const mult = (spec ? spec.boostPower * 0.94 + 0.06 : 1) * (1 + upgrades.nitrous * 0.07);
           const dur = releaseTier === 3 ? 1.68 : releaseTier === 2 ? 1.2 : 0.74;
           car.boostTimer = Math.max(car.boostTimer, dur * mult);
           car.driftCharge = 0;
@@ -3239,15 +3338,16 @@ export class HyperDriftEngine {
               }
               this.comboTimer = 3.6;
               if (this.driftCombo >= 3 && this.driftCombo % 3 === 0) {
+                const comboBonus = 30 + upgrades.driftCore * 4;
                 this.tricks += 1;
-                this.trickCoinsEarned += 30;
-                this.raceCoins += 30;
-                this.save.coins += 30;
+                this.trickCoinsEarned += comboBonus;
+                this.raceCoins += comboBonus;
+                this.save.coins += comboBonus;
                 this.markSaveDirty();
                 this.sound.playTrickSuccess();
                 this.callbacks.onPopup({
                   id: this.popupSeq++,
-                  label: `DRIFT COMBO ×${this.driftCombo}! +30`,
+                  label: `DRIFT COMBO ×${this.driftCombo}! +${comboBonus}`,
                   sublabel: 'CHAIN MASTER',
                   tone: 'orange',
                 });
@@ -3278,7 +3378,8 @@ export class HyperDriftEngine {
               this.markSaveDirty();
             }
             if (banked >= 500) {
-              const coinBonus = Math.min(40, Math.floor(banked / 400) * 5);
+              const rawBonus = Math.min(40, Math.floor(banked / 400) * 5);
+              const coinBonus = Math.round(rawBonus * (1 + upgrades.driftCore * 0.08));
               if (coinBonus > 0) {
                 this.trickCoinsEarned += coinBonus;
                 this.raceCoins += coinBonus;
@@ -4856,6 +4957,7 @@ export class HyperDriftEngine {
       overlay: this.getOverlay(),
       carCustomizations: this.save.carCustomizations ?? {},
       garageCameraPreset: this.garageCameraPreset,
+      garageZoom: this.garageZoom,
       ownedAccessoryIds: this.save.ownedAccessoryIds,
       ownedWinEffectIds: this.save.ownedWinEffectIds,
       equippedCosmetics: this.save.equippedCosmetics,
@@ -4908,6 +5010,7 @@ export class HyperDriftEngine {
 
     const dom = this.renderer.domElement;
     dom.removeEventListener('pointerdown', this.handleCanvasPointerDown);
+    dom.removeEventListener('wheel', this.handleCanvasWheel);
     window.removeEventListener('pointermove', this.handleCanvasPointerMove);
     window.removeEventListener('pointerup', this.handleCanvasPointerUp);
     window.removeEventListener('pointercancel', this.handleCanvasPointerUp);

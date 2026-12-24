@@ -691,7 +691,7 @@ export function getQualityPreset(id: GraphicsQuality): QualityPresetSpec {
 
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 export type WeatherMode = 'clear' | 'rain';
-export type GarageCameraPreset = 'overview' | 'front' | 'rear' | 'wheels';
+export type GarageCameraPreset = 'wide' | 'overview' | 'front' | 'rear' | 'wheels';
 
 export interface EnvironmentSettings {
   timeOfDay: TimeOfDay;
@@ -707,10 +707,12 @@ export type CarStance = 'stock' | 'lowered' | 'slammed' | 'lifted';
 export type CarSpoilerMode = 'stock' | 'carbon' | 'tall' | 'none';
 
 export interface CarUpgrades {
-  engine: number; // 0-3
-  tires: number; // 0-3
-  turbo: number; // 0-3
-  aero: number; // 0-3
+  engine: number; // 0-5
+  tires: number; // 0-5
+  turbo: number; // 0-5
+  aero: number; // 0-5
+  nitrous: number; // 0-5
+  driftCore: number; // 0-5
 }
 
 export interface CarCustomization {
@@ -726,7 +728,7 @@ export const DEFAULT_CAR_CUSTOMIZATION: CarCustomization = {
   rimHex: null,
   stance: 'stock',
   spoilerMode: 'stock',
-  upgrades: { engine: 0, tires: 0, turbo: 0, aero: 0 },
+  upgrades: { engine: 0, tires: 0, turbo: 0, aero: 0, nitrous: 0, driftCore: 0 },
 };
 
 export const PAINT_SWATCHES: ReadonlyArray<{ name: string; hex: string | null }> = [
@@ -756,40 +758,56 @@ export const RIM_SWATCHES: ReadonlyArray<{ name: string; hex: string | null }> =
   { name: 'Stealth', hex: '#1e293b' },
 ];
 
+export const MAX_CAR_UPGRADE_LEVEL = 5;
+
 export const UPGRADE_META: ReadonlyArray<{
   key: keyof CarUpgrades;
   label: string;
   desc: string;
   colorHex: string;
-  costs: readonly [number, number, number];
+  costs: readonly [number, number, number, number, number];
 }> = [
   {
     key: 'engine',
     label: 'Engine',
     desc: 'Top speed & acceleration',
     colorHex: '#f97316',
-    costs: [180, 420, 850],
+    costs: [180, 420, 850, 1600, 2900],
   },
   {
     key: 'tires',
     label: 'Tires',
     desc: 'Corner grip & drift control',
     colorHex: '#22d3ee',
-    costs: [160, 380, 780],
+    costs: [160, 380, 780, 1450, 2650],
   },
   {
     key: 'turbo',
     label: 'Turbo',
     desc: 'Boost surge & charge rate',
     colorHex: '#a855f7',
-    costs: [200, 460, 920],
+    costs: [200, 460, 920, 1750, 3200],
   },
   {
     key: 'aero',
     label: 'Aero',
     desc: 'High-speed stability & air spin',
     colorHex: '#4ade80',
-    costs: [150, 360, 740],
+    costs: [150, 360, 740, 1380, 2500],
+  },
+  {
+    key: 'nitrous',
+    label: 'Nitro Core',
+    desc: 'Fever rate & boost duration',
+    colorHex: '#f43f5e',
+    costs: [220, 500, 980, 1850, 3400],
+  },
+  {
+    key: 'driftCore',
+    label: 'Drift Gyro',
+    desc: 'Drift multiplier & trick payout',
+    colorHex: '#facc15',
+    costs: [190, 440, 880, 1650, 3000],
   },
 ];
 
@@ -797,11 +815,11 @@ export function computeEffectiveCarStats(
   spec: CarSpec,
   custom?: CarCustomization,
 ): { speed: number; drift: number; boost: number; maxMph: number } {
-  const u = custom?.upgrades ?? DEFAULT_CAR_CUSTOMIZATION.upgrades;
-  const speed = Math.min(100, spec.stats.speed + u.engine * 4 + u.aero * 1);
-  const drift = Math.min(100, spec.stats.drift + u.tires * 4 + u.aero * 2);
-  const boost = Math.min(100, spec.stats.boost + u.turbo * 5);
-  const maxMph = Math.round(spec.maxMphDisplay + u.engine * 8 + u.turbo * 4);
+  const u = { ...DEFAULT_CAR_CUSTOMIZATION.upgrades, ...(custom?.upgrades ?? {}) };
+  const speed = Math.min(100, Math.round(spec.stats.speed + u.engine * 3.2 + u.aero * 1.2));
+  const drift = Math.min(100, Math.round(spec.stats.drift + u.tires * 3.0 + u.driftCore * 2.2 + u.aero * 1.0));
+  const boost = Math.min(100, Math.round(spec.stats.boost + u.turbo * 3.4 + u.nitrous * 2.4));
+  const maxMph = Math.round(spec.maxMphDisplay + u.engine * 6 + u.turbo * 3.2 + u.nitrous * 1.6);
   return { speed, drift, boost, maxMph };
 }
 
@@ -1067,6 +1085,7 @@ export interface HudSnapshot {
   overlay: OverlaySettings;
   carCustomizations: Partial<Record<CarId, CarCustomization>>;
   garageCameraPreset: GarageCameraPreset;
+  garageZoom: number;
   ownedAccessoryIds: string[];
   ownedWinEffectIds: string[];
   equippedCosmetics: EquippedCosmetics;

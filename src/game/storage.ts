@@ -264,10 +264,12 @@ function sanitizeCarCustomizations(raw: unknown): Partial<Record<CarId, CarCusto
       stance,
       spoilerMode,
       upgrades: {
-        engine: Math.round(clampNum(rawU.engine, 0, 3, 0)),
-        tires: Math.round(clampNum(rawU.tires, 0, 3, 0)),
-        turbo: Math.round(clampNum(rawU.turbo, 0, 3, 0)),
-        aero: Math.round(clampNum(rawU.aero, 0, 3, 0)),
+        engine: Math.round(clampNum(rawU.engine, 0, 5, 0)),
+        tires: Math.round(clampNum(rawU.tires, 0, 5, 0)),
+        turbo: Math.round(clampNum(rawU.turbo, 0, 5, 0)),
+        aero: Math.round(clampNum(rawU.aero, 0, 5, 0)),
+        nitrous: Math.round(clampNum(rawU.nitrous, 0, 5, 0)),
+        driftCore: Math.round(clampNum(rawU.driftCore, 0, 5, 0)),
       },
     };
   }
@@ -584,10 +586,12 @@ export function mergeSaveData(
         stance: pFirst.stance !== 'stock' ? pFirst.stance : pSecond.stance,
         spoilerMode: pFirst.spoilerMode !== 'stock' ? pFirst.spoilerMode : pSecond.spoilerMode,
         upgrades: {
-          engine: Math.max(ca.upgrades.engine, cb.upgrades.engine),
-          tires: Math.max(ca.upgrades.tires, cb.upgrades.tires),
-          turbo: Math.max(ca.upgrades.turbo, cb.upgrades.turbo),
-          aero: Math.max(ca.upgrades.aero, cb.upgrades.aero),
+          engine: Math.max(ca.upgrades.engine ?? 0, cb.upgrades.engine ?? 0),
+          tires: Math.max(ca.upgrades.tires ?? 0, cb.upgrades.tires ?? 0),
+          turbo: Math.max(ca.upgrades.turbo ?? 0, cb.upgrades.turbo ?? 0),
+          aero: Math.max(ca.upgrades.aero ?? 0, cb.upgrades.aero ?? 0),
+          nitrous: Math.max(ca.upgrades.nitrous ?? 0, cb.upgrades.nitrous ?? 0),
+          driftCore: Math.max(ca.upgrades.driftCore ?? 0, cb.upgrades.driftCore ?? 0),
         },
       };
     } else if (ca || cb) {

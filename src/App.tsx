@@ -133,6 +133,7 @@ const INITIAL_HUD: HudSnapshot = {
   overlay: { ...DEFAULT_OVERLAY_SETTINGS },
   carCustomizations: {},
   garageCameraPreset: 'overview',
+  garageZoom: 1,
   ownedAccessoryIds: [],
   ownedWinEffectIds: ['win-confetti-pop'],
   equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
@@ -1093,9 +1094,11 @@ export default function App() {
           playerLevel={hud.level}
           carCustomizations={hud.carCustomizations}
           cameraPreset={hud.garageCameraPreset}
+          garageZoom={hud.garageZoom}
           onSelectCar={handleSelectGarageCar}
           onBuyOrEquip={handleBuyOrEquip}
           onCameraPreset={handleCameraPreset}
+          onAdjustZoom={(delta) => engineRef.current?.adjustGarageZoom(delta)}
           onCustomizeCar={handleCustomizeCar}
           onBuyUpgrade={handleBuyUpgrade}
           onOpenTricks={() => setTrickBookOpen(true)}

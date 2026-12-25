@@ -16,8 +16,11 @@ export interface TrackSample {
   guardrailRight: boolean;
 }
 
+export type RampKind = 'stunt' | 'trim-slope' | 'chain-kicker';
+
 export interface StuntRamp {
   id: number;
+  kind: RampKind;
   sStart: number;
   sEnd: number;
   length: number;
@@ -125,11 +128,12 @@ function buildLevelControlPoints(
   mapSeed: number,
 ): { points: THREE.Vector3[]; styleName: string } {
   const rng = createRng(level * 7919 + mapSeed * 3571 + 1337);
-  const archIndex = Math.floor(rng() * TRACK_ARCHETYPES.length);
+  // Guarantee fresh silhouette every single race by cycling archetypes with seed + level
+  const archIndex = (level * 3 + mapSeed * 5 + Math.floor(rng() * 3)) % TRACK_ARCHETYPES.length;
   const styleName = TRACK_ARCHETYPES[archIndex];
-  const mirror = rng() > 0.5 ? -1 : 1;
+  const mirror = (mapSeed + level) % 2 === 0 ? -1 : 1;
   const rotOffset = rng() * Math.PI * 2;
-  const pointCount = 16;
+  const pointCount = 18;
   const elevPhase = rng() * Math.PI * 2;
   const wavePhase = rng() * Math.PI * 2;
   const pts: THREE.Vector3[] = [];
@@ -178,7 +182,7 @@ function buildLevelControlPoints(
       elev = 20 + Math.sin(t * 2 + elevPhase) * 11;
     }
 
-    rawRadii.push(THREE.MathUtils.clamp(r + (rng() - 0.5) * 14, 206, 354) * 1.55);
+    rawRadii.push(THREE.MathUtils.clamp(r + (rng() - 0.5) * 22, 212, 368) * 2.72);
     rawStretches.push({ x: stretchX, z: stretchZ, elev });
   }
 
@@ -220,12 +224,12 @@ export function createSkyTrack(
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
 
-  // Generous wide road so Hyper Drift corners feel smooth & fun!
-  const trackHalfWidth = isCanyonStyle ? 12.6 : 12.2;
+  // Extra-wide open sky road so high-speed hypercars, drifts, and aerial trims shine!
+  const trackHalfWidth = isCanyonStyle ? 15.8 : 15.2;
   const deckThickness = 2.4;
 
-  // Classic signature preview only on very first launch before first race; every race builds a fresh circuit!
-  const useSignatureLv1 = level === 1 && mapSeed <= 1;
+  // Always build fresh procedural grand circuits so every single race feels brand new!
+  const useSignatureLv1 = false;
   const generated = useSignatureLv1
     ? null
     : buildLevelControlPoints(level, mapSeed);
@@ -266,7 +270,7 @@ export function createSkyTrack(
           new THREE.Vector3(102, 22, 200),
           new THREE.Vector3(18, 19, 170),
         ]
-    ).map((p) => new THREE.Vector3(p.x * 1.55, p.y, p.z * 1.55));
+    ).map((p) => new THREE.Vector3(p.x * 2.35, p.y, p.z * 2.35));
 
   const curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.5);
   const totalLength = curve.getLength();
@@ -276,8 +280,8 @@ export function createSkyTrack(
   for (const p of controlPoints) center.add(p);
   center.divideScalar(controlPoints.length);
 
-  // 280 segments = silky smooth banking across the longer ~55% expanded grand circuit!
-  const SAMPLE_COUNT = 280;
+  // 360 segments = silky smooth banking & continuous rails across the massive expanded grand circuit!
+  const SAMPLE_COUNT = 360;
   const samples: TrackSample[] = [];
   const rawPoints: THREE.Vector3[] = [];
   const rawTangents: THREE.Vector3[] = [];
@@ -479,18 +483,22 @@ export function createSkyTrack(
   group.add(sideMesh);
   disposables.push(sideGeo, sideMat);
 
-  // --- CURBS & SAFETY RAILS (overlapping 1.07x segLen eliminates corner gaps/cracks completely!) ---
+  // --- OPEN BORDERLESS ROAD EDGES: Sleek flush painted curbs + glowing low chevron beacons (ZERO boxy border walls!) ---
   const segLen = (totalLength / SAMPLE_COUNT) * 1.07;
-  const railBoxGeo = new THREE.BoxGeometry(0.76, 0.96, Math.max(4.0, segLen));
-  const curbGeo = new THREE.BoxGeometry(1.06, 0.28, Math.max(3.8, segLen));
+  const curbGeo = new THREE.BoxGeometry(1.18, 0.14, Math.max(3.8, segLen));
+  const edgeBeaconGeo = new THREE.OctahedronGeometry(0.32, 0);
   const matPrimary = new THREE.MeshLambertMaterial({ color: theme.railPrimary });
   const matAlt = new THREE.MeshLambertMaterial({ color: theme.railAlt });
-  disposables.push(railBoxGeo, curbGeo, matPrimary, matAlt);
+  const edgeBeaconMat = new THREE.MeshBasicMaterial({
+    color: theme.beaconColor,
+    transparent: true,
+    opacity: 0.92,
+  });
+  disposables.push(curbGeo, edgeBeaconGeo, matPrimary, matAlt, edgeBeaconMat);
 
-  const railAMats: THREE.Matrix4[] = [];
-  const railBMats: THREE.Matrix4[] = [];
   const curbAMats: THREE.Matrix4[] = [];
   const curbBMats: THREE.Matrix4[] = [];
+  const edgeBeaconMats: THREE.Matrix4[] = [];
   const dummy = new THREE.Object3D();
   const basisMat = new THREE.Matrix4();
   const leftAxis = new THREE.Vector3();
@@ -502,24 +510,27 @@ export function createSkyTrack(
     basisMat.makeBasis(leftAxis, sm.normal, sm.tangent);
     dummy.quaternion.setFromRotationMatrix(basisMat);
 
-    if (sm.guardrailLeft) {
-      dummy.position.copy(sm.pos).addScaledVector(sm.right, -(sm.halfWidth - 0.12)).addScaledVector(sm.normal, 0.48);
-      dummy.updateMatrix();
-      (isA ? railAMats : railBMats).push(dummy.matrix.clone());
-    } else {
-      dummy.position.copy(sm.pos).addScaledVector(sm.right, -(sm.halfWidth - 0.5)).addScaledVector(sm.normal, 0.1);
-      dummy.updateMatrix();
-      (isA ? curbAMats : curbBMats).push(dummy.matrix.clone());
-    }
+    // Flush low-profile painted racing curbs on both sides (completely open sky view!)
+    dummy.position.copy(sm.pos).addScaledVector(sm.right, -(sm.halfWidth - 0.52)).addScaledVector(sm.normal, 0.08);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    (isA ? curbAMats : curbBMats).push(dummy.matrix.clone());
 
-    if (sm.guardrailRight) {
-      dummy.position.copy(sm.pos).addScaledVector(sm.right, sm.halfWidth - 0.12).addScaledVector(sm.normal, 0.48);
+    dummy.position.copy(sm.pos).addScaledVector(sm.right, sm.halfWidth - 0.52).addScaledVector(sm.normal, 0.08);
+    dummy.updateMatrix();
+    (isA ? curbAMats : curbBMats).push(dummy.matrix.clone());
+
+    // Sleek floating neon edge guide diamonds every 5th segment so curves read crisply without walls
+    if (i % 5 === 0) {
+      dummy.scale.set(0.85, 1.35, 0.85);
+      dummy.position.copy(sm.pos).addScaledVector(sm.right, -(sm.halfWidth + 0.35)).addScaledVector(sm.normal, 0.85);
       dummy.updateMatrix();
-      (isA ? railAMats : railBMats).push(dummy.matrix.clone());
-    } else {
-      dummy.position.copy(sm.pos).addScaledVector(sm.right, sm.halfWidth - 0.5).addScaledVector(sm.normal, 0.1);
+      edgeBeaconMats.push(dummy.matrix.clone());
+
+      dummy.position.copy(sm.pos).addScaledVector(sm.right, sm.halfWidth + 0.35).addScaledVector(sm.normal, 0.85);
       dummy.updateMatrix();
-      (isA ? curbAMats : curbBMats).push(dummy.matrix.clone());
+      edgeBeaconMats.push(dummy.matrix.clone());
+      dummy.scale.set(1, 1, 1);
     }
   }
 
@@ -533,15 +544,14 @@ export function createSkyTrack(
     im.receiveShadow = false;
     group.add(im);
   };
-  addInst(railBoxGeo, matPrimary, railAMats);
-  addInst(railBoxGeo, matAlt, railBMats);
   addInst(curbGeo, matPrimary, curbAMats);
   addInst(curbGeo, matAlt, curbBMats);
+  addInst(edgeBeaconGeo, edgeBeaconMat, edgeBeaconMats);
 
   // --- SUPPORT PILLARS (instanced) ---
   const pillarGeo = new THREE.CylinderGeometry(1.8, 2.6, 95, 6);
   const pillarMat = new THREE.MeshLambertMaterial({ color: theme.pillarColor, flatShading: true });
-  const pillarCount = 14;
+  const pillarCount = 22;
   const pillars = new THREE.InstancedMesh(pillarGeo, pillarMat, pillarCount);
   for (let i = 0; i < pillarCount; i++) {
     const idx = Math.floor((i / pillarCount) * SAMPLE_COUNT);
@@ -614,56 +624,147 @@ export function createSkyTrack(
   disposables.push(flagGeo);
   group.add(archGroup);
 
-  // --- 3 STUNT JUMP RAMPS (seeded positions across the expanded grand circuit!) ---
-  const r1Frac = useSignatureLv1 ? 0.19 : 0.18 + rng() * 0.06;
-  const r2Frac = useSignatureLv1 ? 0.51 : 0.47 + rng() * 0.07;
-  const r3Frac = useSignatureLv1 ? 0.81 : 0.76 + rng() * 0.08;
-  const ramps: StuntRamp[] = [
-    {
-      id: 1,
-      sStart: totalLength * r1Frac,
-      sEnd: totalLength * r1Frac + 19.5,
-      length: 19.5,
-      height: 3.55,
-      lateralCenter: 0,
-      halfWidth: 6.6,
-      launchSpeedY: 18.0,
-    },
-    {
-      id: 2,
-      sStart: totalLength * r2Frac,
-      sEnd: totalLength * r2Frac + 21.0,
-      length: 21.0,
-      height: 3.9,
-      lateralCenter: 0,
-      halfWidth: 7.0,
-      launchSpeedY: 19.6,
-    },
-    {
-      id: 3,
-      sStart: totalLength * r3Frac,
-      sEnd: totalLength * r3Frac + 19.5,
-      length: 19.5,
-      height: 3.65,
-      lateralCenter: 0,
-      halfWidth: 6.8,
-      launchSpeedY: 18.6,
-    },
+  // --- 20 EVADE-STYLE STUNT & TRIM RAMPS SPACED ACROSS EVERY CIRCUIT! ---
+  const r1Frac = useSignatureLv1 ? 0.16 : 0.14 + rng() * 0.03;
+  const r2Frac = useSignatureLv1 ? 0.40 : 0.37 + rng() * 0.04;
+  const r3Frac = useSignatureLv1 ? 0.65 : 0.61 + rng() * 0.04;
+  const r4Frac = useSignatureLv1 ? 0.86 : 0.83 + rng() * 0.04;
+
+  const ramps: StuntRamp[] = [];
+  let nextRampId = 1;
+  const pushRamp = (
+    kind: RampKind,
+    sStartRaw: number,
+    length: number,
+    height: number,
+    lateralCenter: number,
+    halfWidth: number,
+    launchSpeedY: number,
+  ) => {
+    const sStart = wrapS(sStartRaw);
+    ramps.push({
+      id: nextRampId++,
+      kind,
+      sStart,
+      sEnd: wrapS(sStart + length),
+      length,
+      height,
+      lateralCenter,
+      halfWidth,
+      launchSpeedY,
+    });
+  };
+
+  // 4 Centerpiece Stunt Jump Ramps
+  pushRamp('stunt', totalLength * r1Frac, 21.5, 3.85, 0, 7.2, 19.2);
+  pushRamp('stunt', totalLength * r2Frac, 23.0, 4.25, 0, 7.4, 21.0);
+  pushRamp('stunt', totalLength * r3Frac, 21.5, 3.95, 0, 7.2, 19.8);
+  pushRamp('stunt', totalLength * r4Frac, 21.0, 3.75, 0, 7.2, 19.2);
+
+  // 16 Evade-style Trim Slopes & Chain-Kicker pairs all around the track (always another ramp in view!)
+  const evadeRampLayout: Array<{
+    frac: number;
+    offsetM?: number;
+    kind: RampKind;
+    lat: number;
+    len: number;
+    h: number;
+    hw: number;
+    vy: number;
+  }> = [
+    // Opening warm-up chain pair
+    { frac: 0.055, kind: 'trim-slope', lat: -5.4, len: 16.5, h: 2.75, hw: 4.4, vy: 15.6 },
+    { frac: 0.095, kind: 'chain-kicker', lat: 5.2, len: 17.0, h: 3.1, hw: 4.6, vy: 16.8 },
+    // Catch-chain landing slope right after Stunt Ramp 1
+    { frac: r1Frac, offsetM: 94, kind: 'chain-kicker', lat: 0, len: 18.0, h: 3.35, hw: 5.4, vy: 17.6 },
+    { frac: 0.245, kind: 'trim-slope', lat: -6.1, len: 16.0, h: 2.8, hw: 4.3, vy: 15.8 },
+    { frac: 0.288, kind: 'trim-slope', lat: 6.1, len: 16.5, h: 2.95, hw: 4.3, vy: 16.2 },
+    { frac: 0.33, kind: 'chain-kicker', lat: -4.2, len: 17.5, h: 3.2, hw: 4.8, vy: 17.2 },
+    // Catch-chain landing slope right after Stunt Ramp 2
+    { frac: r2Frac, offsetM: 98, kind: 'chain-kicker', lat: 0, len: 18.5, h: 3.45, hw: 5.6, vy: 18.0 },
+    { frac: 0.478, kind: 'trim-slope', lat: 6.0, len: 16.0, h: 2.8, hw: 4.3, vy: 15.8 },
+    { frac: 0.522, kind: 'trim-slope', lat: -6.0, len: 16.5, h: 2.9, hw: 4.3, vy: 16.2 },
+    { frac: 0.568, kind: 'chain-kicker', lat: 4.4, len: 17.5, h: 3.2, hw: 4.8, vy: 17.2 },
+    // Catch-chain landing slope right after Stunt Ramp 3
+    { frac: r3Frac, offsetM: 96, kind: 'chain-kicker', lat: 0, len: 18.0, h: 3.35, hw: 5.4, vy: 17.6 },
+    { frac: 0.725, kind: 'trim-slope', lat: -5.8, len: 16.5, h: 2.85, hw: 4.4, vy: 16.0 },
+    { frac: 0.768, kind: 'trim-slope', lat: 5.8, len: 16.5, h: 2.95, hw: 4.4, vy: 16.4 },
+    { frac: 0.805, kind: 'chain-kicker', lat: -4.0, len: 17.0, h: 3.15, hw: 4.7, vy: 17.0 },
+    // Catch-chain landing slope right after Stunt Ramp 4
+    { frac: r4Frac, offsetM: 92, kind: 'chain-kicker', lat: 0, len: 18.0, h: 3.3, hw: 5.4, vy: 17.4 },
+    // Final sprint Evade finisher slope
+    { frac: 0.942, kind: 'trim-slope', lat: 5.0, len: 16.0, h: 2.75, hw: 4.5, vy: 15.8 },
   ];
 
-  const rampMat = new THREE.MeshLambertMaterial({
+  const latFlip = rng() > 0.5 ? 1 : -1;
+  for (const spec of evadeRampLayout) {
+    const baseS = spec.frac * totalLength + (spec.offsetM ?? 0);
+    // Keep away from the finish line arch (first/last 48m)
+    const wsCheck = wrapS(baseS);
+    if (wsCheck < 48 || wsCheck > totalLength - 68) continue;
+    pushRamp(spec.kind, baseS, spec.len, spec.h, spec.lat * latFlip, spec.hw, spec.vy);
+  }
+
+  const stuntRampMat = new THREE.MeshLambertMaterial({
     map: textures.ramp,
     emissive: new THREE.Color(theme.rampEmissive),
-    emissiveIntensity: 0.36,
+    emissiveIntensity: 0.34,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  const rampSideMat = new THREE.MeshLambertMaterial({
-    color: theme.railPrimary,
+  const trimRampMat = new THREE.MeshLambertMaterial({
+    map: textures.trimRamp,
+    emissive: new THREE.Color(0x06b6d4),
+    emissiveIntensity: 0.42,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const stuntSideMat = new THREE.MeshLambertMaterial({
+    color: 0x0f172a,
     flatShading: true,
   });
-  disposables.push(rampMat, rampSideMat);
+  const trimSideMat = new THREE.MeshLambertMaterial({
+    color: 0x082f49,
+    flatShading: true,
+  });
+  const stuntLipMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+  const trimLipMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
+  const stuntRailMat = new THREE.MeshBasicMaterial({ color: 0xfb923c });
+  const trimRailMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+  const apronStuntMat = new THREE.MeshBasicMaterial({
+    color: 0xfb923c,
+    transparent: true,
+    opacity: 0.32,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const apronTrimMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.34,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  disposables.push(
+    stuntRampMat,
+    trimRampMat,
+    stuntSideMat,
+    trimSideMat,
+    stuntLipMat,
+    trimLipMat,
+    stuntRailMat,
+    trimRailMat,
+    apronStuntMat,
+    apronTrimMat,
+  );
 
   const tmpSample: TrackSample = {
     s: 0, u: 0, pos: new THREE.Vector3(), tangent: new THREE.Vector3(),
@@ -671,62 +772,94 @@ export function createSkyTrack(
     curvature: 0, bankAngle: 0, halfWidth: trackHalfWidth, guardrailLeft: true, guardrailRight: true,
   };
 
-  const lipMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  disposables.push(lipMat);
-
   for (const r of ramps) {
-    // Sink wedge base -0.35m below road plane so banked/crested road curves never reveal a floating air gap underneath
+    const isStunt = r.kind === 'stunt';
+    // Deep -0.95m anchor prevents ANY floating gap even on steep crests or banked curves!
     const rShape = new THREE.Shape();
-    rShape.moveTo(0, -0.35);
-    rShape.lineTo(r.length, -0.35);
+    rShape.moveTo(0, -0.95);
+    rShape.lineTo(r.length, -0.95);
     rShape.lineTo(r.length, r.height);
-    rShape.lineTo(0, 0.04);
+    rShape.lineTo(0, 0.03);
     rShape.closePath();
 
     const wedgeGeo = new THREE.ExtrudeGeometry(rShape, { depth: r.halfWidth * 2, bevelEnabled: false });
     wedgeGeo.translate(-r.length * 0.5, 0, -r.halfWidth);
     wedgeGeo.rotateY(-Math.PI / 2);
 
-    const midS = r.sStart + r.length * 0.5;
+    const midS = wrapS(r.sStart + r.length * 0.5);
     sampleAtS(midS, tmpSample);
     const rampLeft = tmpSample.right.clone().negate();
     const rampBasis = new THREE.Matrix4().makeBasis(rampLeft, tmpSample.normal, tmpSample.tangent);
-    const wedgeMesh = new THREE.Mesh(wedgeGeo, rampSideMat);
+    const wedgeMesh = new THREE.Mesh(wedgeGeo, isStunt ? stuntSideMat : trimSideMat);
     wedgeMesh.position.copy(tmpSample.pos).addScaledVector(tmpSample.right, r.lateralCenter);
     wedgeMesh.quaternion.setFromRotationMatrix(rampBasis);
-    wedgeMesh.castShadow = true;
+    wedgeMesh.castShadow = isStunt;
     wedgeMesh.receiveShadow = true;
     group.add(wedgeMesh);
 
     const slopeLen = Math.hypot(r.length, r.height);
     const slopeAngle = Math.atan2(r.height, r.length);
-    const deckGeo = new THREE.PlaneGeometry(r.halfWidth * 2 - 0.12, slopeLen);
+    const deckGeo = new THREE.PlaneGeometry(r.halfWidth * 2 - 0.16, slopeLen);
     deckGeo.rotateX(-Math.PI / 2);
-    const deckMesh = new THREE.Mesh(deckGeo, rampMat);
-    deckMesh.position.set(0, r.height * 0.5 + 0.07, 0);
+    const deckMesh = new THREE.Mesh(deckGeo, isStunt ? stuntRampMat : trimRampMat);
+    deckMesh.position.set(0, r.height * 0.5 + 0.055, 0);
     deckMesh.rotation.x = -slopeAngle;
     wedgeMesh.add(deckMesh);
 
-    const lipGeo = new THREE.BoxGeometry(r.halfWidth * 2, 0.28, 0.65);
-    const lipMesh = new THREE.Mesh(lipGeo, lipMat);
-    lipMesh.position.set(0, r.height - 0.06, r.length * 0.5 - 0.15);
+    // Sleek glowing side guard-trim rails along both slanted edges
+    const railGeo = new THREE.BoxGeometry(0.24, 0.2, slopeLen);
+    const railMat = isStunt ? stuntRailMat : trimRailMat;
+    const railL = new THREE.Mesh(railGeo, railMat);
+    railL.position.set(-(r.halfWidth - 0.08), r.height * 0.5 + 0.11, 0);
+    railL.rotation.x = -slopeAngle;
+    const railR = new THREE.Mesh(railGeo, railMat);
+    railR.position.set(r.halfWidth - 0.08, r.height * 0.5 + 0.11, 0);
+    railR.rotation.x = -slopeAngle;
+    wedgeMesh.add(railL, railR);
+
+    // Flush glowing launch lip bar sitting cleanly along the crest
+    const lipGeo = new THREE.BoxGeometry(r.halfWidth * 2 + 0.1, 0.22, 0.5);
+    const lipMesh = new THREE.Mesh(lipGeo, isStunt ? stuntLipMat : trimLipMat);
+    lipMesh.position.set(0, r.height + 0.02, r.length * 0.5 - 0.22);
     wedgeMesh.add(lipMesh);
-    disposables.push(wedgeGeo, deckGeo, lipGeo);
+
+    // Flush glowing asphalt approach apron so ramp transitions cleanly from flat road
+    const apronGeo = new THREE.PlaneGeometry(r.halfWidth * 2 - 0.1, 4.4);
+    apronGeo.rotateX(-Math.PI / 2);
+    const apronMesh = new THREE.Mesh(apronGeo, isStunt ? apronStuntMat : apronTrimMat);
+    apronMesh.position.set(0, 0.065, -r.length * 0.5 - 2.1);
+    wedgeMesh.add(apronMesh);
+
+    disposables.push(wedgeGeo, deckGeo, railGeo, lipGeo, apronGeo);
   }
 
   const getRampHeight = (s: number, lateral: number) => {
     const ws = wrapS(s);
+    let bestH = 0;
+    let bestRamp: StuntRamp | null = null;
+    let bestT = 0;
     for (const r of ramps) {
-      if (ws >= r.sStart && ws <= r.sEnd && Math.abs(lateral - r.lateralCenter) <= r.halfWidth + 0.65) {
-        const t = (ws - r.sStart) / r.length;
-        return { height: t * r.height, onRamp: true, ramp: r, t };
+      if (Math.abs(lateral - r.lateralCenter) > r.halfWidth + 0.7) continue;
+      let ds = ws - r.sStart;
+      if (ds < -totalLength * 0.5) ds += totalLength;
+      if (ds > totalLength * 0.5) ds -= totalLength;
+      if (ds >= 0 && ds <= r.length) {
+        const t = ds / r.length;
+        const h = t * r.height;
+        if (h >= bestH) {
+          bestH = h;
+          bestRamp = r;
+          bestT = t;
+        }
       }
     }
-    return { height: 0, onRamp: false, ramp: null, t: 0 };
+    return bestRamp
+      ? { height: bestH, onRamp: true, ramp: bestRamp, t: bestT }
+      : { height: 0, onRamp: false, ramp: null, t: 0 };
   };
 
   // --- GRADIENT SKY DOME ---
-  const skyGeo = new THREE.SphereGeometry(1620, 20, 12);
+  const skyGeo = new THREE.SphereGeometry(2400, 24, 14);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -769,10 +902,10 @@ export function createSkyTrack(
   disposables.push(skyGeo, skyMat);
 
   // Sun disc
-  const sunGeo = new THREE.IcosahedronGeometry(theme.sunRadius, 1);
+  const sunGeo = new THREE.IcosahedronGeometry(theme.sunRadius * 1.45, 1);
   const sunMat = new THREE.MeshBasicMaterial({ color: theme.sunColor });
   const sunMesh = new THREE.Mesh(sunGeo, sunMat);
-  sunMesh.position.set(isCanyonStyle ? -240 : 290, isCanyonStyle ? 86 : 185, -480);
+  sunMesh.position.set(isCanyonStyle ? -380 : 450, isCanyonStyle ? 115 : 260, -760);
   group.add(sunMesh);
   disposables.push(sunGeo, sunMat);
 
@@ -805,15 +938,15 @@ export function createSkyTrack(
 
   const cloudLayerAMats: THREE.Matrix4[] = [];
   const cloudLayerBMats: THREE.Matrix4[] = [];
-  for (let i = 0; i < 38; i++) {
-    const angle = (i / 38) * Math.PI * 2 + rng() * 0.15;
-    const radius = 240 + ((i * 113) % 480);
-    let y = i % 3 === 0 ? -24 - ((i * 17) % 36) : 64 + ((i * 23) % 72);
+  for (let i = 0; i < 48; i++) {
+    const angle = (i / 48) * Math.PI * 2 + rng() * 0.15;
+    const radius = 360 + ((i * 157) % 680);
+    let y = i % 3 === 0 ? -26 - ((i * 17) % 36) : 68 + ((i * 23) % 78);
     const bx = Math.cos(angle) * radius + center.x;
     const bz = Math.sin(angle) * radius + center.z;
     const nearCheck = minTrackDistSqXZ(bx, bz);
-    if (nearCheck.distSq < 58 * 58) {
-      y = y < 25 ? Math.min(y, nearCheck.nearestY - 38) : Math.max(y, nearCheck.nearestY + 46);
+    if (nearCheck.distSq < 70 * 70) {
+      y = y < 25 ? Math.min(y, nearCheck.nearestY - 40) : Math.max(y, nearCheck.nearestY + 48);
     }
     const puffCount = 3 + (i % 2);
     const target = i % 2 === 0 ? cloudLayerAMats : cloudLayerBMats;
@@ -846,7 +979,7 @@ export function createSkyTrack(
   group.add(cloudLayerA, cloudLayerB);
 
   // --- WORLD SCENERY: INSTANCED SKY-ISLANDS / MESAS & TREES / CACTI (road-safe clearance!) ---
-  const islandCount = 10;
+  const islandCount = 22;
   const islandTopGeo = isCanyonStyle
     ? new THREE.CylinderGeometry(16, 20, 14, 7)
     : new THREE.CylinderGeometry(16, 12, 4, 7);
@@ -873,18 +1006,18 @@ export function createSkyTrack(
   const baseMats: THREE.Matrix4[] = [];
   const trunkMats: THREE.Matrix4[] = [];
   const leafMats: THREE.Matrix4[] = [];
-  const minIslandDistSq = (trackHalfWidth + 46) * (trackHalfWidth + 46);
+  const minIslandDistSq = (trackHalfWidth + 68) * (trackHalfWidth + 68);
 
   for (let idx = 0; idx < islandCount; idx++) {
     const ang = (idx / islandCount) * Math.PI * 2 + rng() * 0.3;
-    const isInner = idx >= 7;
-    let dist = isInner ? 60 + rng() * 35 : 590 + rng() * 110;
+    const isInner = idx >= 15;
+    let dist = isInner ? 110 + rng() * 95 : 1080 + rng() * 240;
     let x = center.x + Math.cos(ang) * dist;
     let z = center.z + Math.sin(ang) * dist;
     let check = minTrackDistSqXZ(x, z);
     // Push outward safely if any candidate island gets too close to road geometry
     if (check.distSq < minIslandDistSq && !isInner) {
-      dist += 140;
+      dist += 190;
       x = center.x + Math.cos(ang) * dist;
       z = center.z + Math.sin(ang) * dist;
       check = minTrackDistSqXZ(x, z);
@@ -961,24 +1094,66 @@ export function createSkyTrack(
   });
   disposables.push(spireMonolithGeo, spireMonolithMat);
   const monolithMats: THREE.Matrix4[] = [];
-  const minMonoDistSq = (trackHalfWidth + 68) * (trackHalfWidth + 68);
-  for (let i = 0; i < 16; i++) {
-    const ang = (i / 16) * Math.PI * 2 + 0.18;
-    const dist = 660 + (i % 3) * 95;
+  const minMonoDistSq = (trackHalfWidth + 78) * (trackHalfWidth + 78);
+  for (let i = 0; i < 22; i++) {
+    const ang = (i / 22) * Math.PI * 2 + 0.18;
+    const dist = 1000 + (i % 3) * 145;
     const mx = center.x + Math.cos(ang) * dist;
     const mz = center.z + Math.sin(ang) * dist;
     if (minTrackDistSqXZ(mx, mz).distSq < minMonoDistSq) continue;
-    const scaleH = 0.65 + ((i * 7) % 5) * 0.24;
+    const scaleH = 0.72 + ((i * 7) % 5) * 0.28;
     dummy.position.set(mx, -26 + scaleH * 16, mz);
     dummy.rotation.set(0, i * 0.6, 0);
-    dummy.scale.set(1 + (i % 2) * 0.45, scaleH, 1 + ((i + 1) % 2) * 0.35);
+    dummy.scale.set(1.1 + (i % 2) * 0.5, scaleH, 1.1 + ((i + 1) % 2) * 0.4);
     dummy.updateMatrix();
     monolithMats.push(dummy.matrix.clone());
   }
   addInst(spireMonolithGeo, spireMonolithMat, monolithMats);
 
+  // --- FLOATING SCENIC SKY CRYSTALS & DISTANT HORIZON RINGS (only 2 extra instanced draw calls for silky FPS!) ---
+  const skyCrystalGeo = new THREE.OctahedronGeometry(3.8, 0);
+  const skyCrystalMat = new THREE.MeshBasicMaterial({
+    color: theme.beaconColor,
+    transparent: true,
+    opacity: 0.78,
+  });
+  const crystalMats: THREE.Matrix4[] = [];
+  for (let i = 0; i < 28; i++) {
+    const idx = Math.floor((i / 28) * SAMPLE_COUNT);
+    const sm = samples[idx];
+    const side = i % 2 === 0 ? -1 : 1;
+    const off = sm.halfWidth + 24 + (i % 3) * 14;
+    dummy.position.copy(sm.pos).addScaledVector(sm.right, side * off).addScaledVector(sm.normal, 10 + (i % 4) * 5.5);
+    dummy.rotation.set(i * 0.4, i * 0.9, 0.25);
+    const sc = 0.75 + (i % 3) * 0.38;
+    dummy.scale.set(sc * 0.72, sc * 1.55, sc * 0.72);
+    dummy.updateMatrix();
+    crystalMats.push(dummy.matrix.clone());
+  }
+  addInst(skyCrystalGeo, skyCrystalMat, crystalMats);
+  disposables.push(skyCrystalGeo, skyCrystalMat);
+
+  const horizonRingGeo = new THREE.TorusGeometry(68, 2.2, 8, 28);
+  const horizonRingMat = new THREE.MeshBasicMaterial({
+    color: theme.gateColor,
+    transparent: true,
+    opacity: 0.42,
+  });
+  const hRingMats: THREE.Matrix4[] = [];
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2 + rng() * 0.45;
+    const dist = 1220 + (i % 2) * 180;
+    dummy.position.set(center.x + Math.cos(ang) * dist, 75 + (i % 3) * 42, center.z + Math.sin(ang) * dist);
+    dummy.rotation.set(0.28 + (i % 2) * 0.16, -ang + Math.PI / 2, 0.15);
+    dummy.scale.setScalar(1.0 + (i % 3) * 0.28);
+    dummy.updateMatrix();
+    hRingMats.push(dummy.matrix.clone());
+  }
+  addInst(horizonRingGeo, horizonRingMat, hRingMats);
+  disposables.push(horizonRingGeo, horizonRingMat);
+
   // --- LOWER CLOUD / CANYON / SEA FLOOR ---
-  const seaGeo = new THREE.CircleGeometry(920, 22);
+  const seaGeo = new THREE.CircleGeometry(1850, 28);
   seaGeo.rotateX(-Math.PI / 2);
   const seaMat = new THREE.MeshBasicMaterial({
     color: theme.seaColor,
@@ -990,7 +1165,7 @@ export function createSkyTrack(
   group.add(seaMesh);
   disposables.push(seaGeo, seaMat);
 
-  // --- INSTANCED SPINNING GOLD TRACK COINS (1 draw call instead of 45!) ---
+  // --- INSTANCED SPINNING GOLD TRACK COINS (1 draw call!) ---
   const coins: TrackCoin[] = [];
   const coinGeo = new THREE.CylinderGeometry(1.05, 1.05, 0.28, 10);
   coinGeo.rotateX(Math.PI / 2);
@@ -1000,18 +1175,22 @@ export function createSkyTrack(
   disposables.push(coinGeo, coinMat);
 
   const coinGroups: Array<{ startFrac: number; count: number; spacing: number; lat: number; airArc?: boolean }> = [
-    { startFrac: 0.04, count: 5, spacing: 11, lat: 0 },
-    { startFrac: 0.11, count: 5, spacing: 12, lat: isCanyonStyle ? -3.0 : 3.2 },
-    { startFrac: r1Frac + 0.002, count: 5, spacing: 9.5, lat: 0, airArc: true },
-    { startFrac: 0.27, count: 5, spacing: 12, lat: isCanyonStyle ? 2.8 : -3.0 },
-    { startFrac: 0.35, count: 5, spacing: 12, lat: 2.4 },
-    { startFrac: 0.43, count: 5, spacing: 12, lat: -2.2 },
-    { startFrac: r2Frac + 0.002, count: 5, spacing: 9.8, lat: 0, airArc: true },
-    { startFrac: 0.60, count: 5, spacing: 12, lat: 2.8 },
-    { startFrac: 0.68, count: 5, spacing: 12, lat: -2.6 },
-    { startFrac: r3Frac + 0.002, count: 5, spacing: 9.5, lat: 0, airArc: true },
-    { startFrac: 0.88, count: 5, spacing: 11.5, lat: 2.4 },
-    { startFrac: 0.94, count: 5, spacing: 11, lat: 0 },
+    { startFrac: 0.03, count: 5, spacing: 13, lat: 0 },
+    { startFrac: 0.09, count: 5, spacing: 14, lat: isCanyonStyle ? -3.2 : 3.4 },
+    { startFrac: r1Frac + 0.002, count: 5, spacing: 10.5, lat: 0, airArc: true },
+    { startFrac: 0.23, count: 5, spacing: 14, lat: isCanyonStyle ? 3.0 : -3.2 },
+    { startFrac: 0.30, count: 5, spacing: 14, lat: 2.6 },
+    { startFrac: 0.35, count: 5, spacing: 14, lat: -2.6 },
+    { startFrac: r2Frac + 0.002, count: 5, spacing: 10.5, lat: 0, airArc: true },
+    { startFrac: 0.48, count: 5, spacing: 14, lat: 3.0 },
+    { startFrac: 0.54, count: 5, spacing: 14, lat: -2.8 },
+    { startFrac: 0.59, count: 5, spacing: 14, lat: 0 },
+    { startFrac: r3Frac + 0.002, count: 5, spacing: 10.5, lat: 0, airArc: true },
+    { startFrac: 0.72, count: 5, spacing: 14, lat: 2.8 },
+    { startFrac: 0.78, count: 5, spacing: 14, lat: -2.6 },
+    { startFrac: r4Frac + 0.002, count: 5, spacing: 10.5, lat: 0, airArc: true },
+    { startFrac: 0.91, count: 5, spacing: 13, lat: 2.4 },
+    { startFrac: 0.96, count: 5, spacing: 12, lat: 0 },
   ];
 
   let coinIdx = 0;
@@ -1055,25 +1234,38 @@ export function createSkyTrack(
   coinInst.computeBoundingSphere();
   group.add(coinInst);
 
-  // --- NEON CHEVRON SPEED GATE ARCHES ---
+  // --- NEON CHEVRON SPEED GATE ARCHES (arch plugs cleanly into pillar tops — zero floating gap!) ---
   const speedGates: SpeedGate[] = [];
-  const gateFractions = [0.10, 0.27, 0.43, 0.60, 0.76, 0.90];
-  const gatePillarGeo = new THREE.BoxGeometry(0.7, 9.2, 0.9);
-  const gateArchGeo = new THREE.TorusGeometry(trackHalfWidth * 0.92, 0.38, 5, 16, Math.PI);
-  const gateStripGeo = new THREE.PlaneGeometry(trackHalfWidth * 1.68, 2.2);
+  const gateFractions = [0.08, 0.21, 0.34, 0.47, 0.60, 0.73, 0.85, 0.94];
+  const gateArchRadius = trackHalfWidth - 0.15;
+  const gatePillarGeo = new THREE.BoxGeometry(0.92, 6.2, 1.05);
+  const gateCapGeo = new THREE.BoxGeometry(1.18, 0.55, 1.28);
+  const gateStripLightGeo = new THREE.BoxGeometry(0.18, 5.2, 1.12);
+  const gateArchGeo = new THREE.TorusGeometry(gateArchRadius, 0.42, 10, 26, Math.PI);
+  const gateStripGeo = new THREE.PlaneGeometry(trackHalfWidth * 1.68, 2.8);
   gateStripGeo.rotateX(-Math.PI / 2);
   const gatePillarMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+  const gateLightMat = new THREE.MeshBasicMaterial({ color: theme.gateColor });
   const gateStripMat = new THREE.MeshBasicMaterial({
     color: theme.gateColor,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.38,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  disposables.push(gatePillarGeo, gateArchGeo, gateStripGeo, gatePillarMat, gateStripMat);
+  disposables.push(
+    gatePillarGeo,
+    gateCapGeo,
+    gateStripLightGeo,
+    gateArchGeo,
+    gateStripGeo,
+    gatePillarMat,
+    gateLightMat,
+    gateStripMat,
+  );
 
   gateFractions.forEach((frac, idx) => {
     const gs = wrapS(frac * totalLength);
@@ -1087,20 +1279,28 @@ export function createSkyTrack(
     const ringMat = new THREE.MeshBasicMaterial({
       color: theme.gateColor,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
     });
     disposables.push(ringMat);
 
     const lp = new THREE.Mesh(gatePillarGeo, gatePillarMat);
-    lp.position.set(-(trackHalfWidth - 0.15), 4.4, 0);
+    lp.position.set(-gateArchRadius, 2.8, 0);
     const rp = new THREE.Mesh(gatePillarGeo, gatePillarMat);
-    rp.position.set(trackHalfWidth - 0.15, 4.4, 0);
+    rp.position.set(gateArchRadius, 2.8, 0);
+    const lCap = new THREE.Mesh(gateCapGeo, gatePillarMat);
+    lCap.position.set(-gateArchRadius, 5.75, 0);
+    const rCap = new THREE.Mesh(gateCapGeo, gatePillarMat);
+    rCap.position.set(gateArchRadius, 5.75, 0);
+    const lGlow = new THREE.Mesh(gateStripLightGeo, gateLightMat);
+    lGlow.position.set(-gateArchRadius + 0.44, 2.8, 0);
+    const rGlow = new THREE.Mesh(gateStripLightGeo, gateLightMat);
+    rGlow.position.set(gateArchRadius - 0.44, 2.8, 0);
     const arch = new THREE.Mesh(gateArchGeo, ringMat);
-    arch.position.set(0, 4.2, 0);
+    arch.position.set(0, 5.75, 0);
     const strip = new THREE.Mesh(gateStripGeo, gateStripMat);
-    strip.position.set(0, 0.12, 0);
+    strip.position.set(0, 0.1, 0);
 
-    gateGroup.add(lp, rp, arch, strip);
+    gateGroup.add(lp, rp, lCap, rCap, lGlow, rGlow, arch, strip);
     group.add(gateGroup);
     speedGates.push({
       id: idx + 1,
@@ -1112,16 +1312,18 @@ export function createSkyTrack(
     });
   });
 
-  // --- NITRO FLOOR BOOST PADS (4 glowing turbo strips placed on track!) ---
+  // --- NITRO FLOOR BOOST PADS (scrolling high-contrast triple chevron strips!) ---
   const boostPads: BoostPad[] = [];
-  const padGeo = new THREE.PlaneGeometry(5.6, 7.2);
+  const padGeo = new THREE.PlaneGeometry(6.0, 9.2);
   padGeo.rotateX(-Math.PI / 2);
   disposables.push(padGeo);
   const padSpecs = [
-    { frac: 0.14 + rng() * 0.03, lat: (rng() > 0.5 ? 1 : -1) * 4.4 },
-    { frac: 0.37 + rng() * 0.03, lat: (rng() > 0.5 ? 1 : -1) * 4.2 },
-    { frac: 0.64 + rng() * 0.03, lat: 0 },
-    { frac: 0.86 + rng() * 0.03, lat: (rng() > 0.5 ? 1 : -1) * 4.4 },
+    { frac: 0.11 + rng() * 0.02, lat: (rng() > 0.5 ? 1 : -1) * 4.6 },
+    { frac: 0.27 + rng() * 0.02, lat: (rng() > 0.5 ? 1 : -1) * 4.4 },
+    { frac: 0.44 + rng() * 0.02, lat: 0 },
+    { frac: 0.57 + rng() * 0.02, lat: (rng() > 0.5 ? 1 : -1) * 4.5 },
+    { frac: 0.75 + rng() * 0.02, lat: 0 },
+    { frac: 0.90 + rng() * 0.02, lat: (rng() > 0.5 ? 1 : -1) * 4.6 },
   ];
   padSpecs.forEach((ps, idx) => {
     const padS = wrapS(ps.frac * totalLength);
@@ -1129,11 +1331,9 @@ export function createSkyTrack(
     const pLeft = tmpSample.right.clone().negate();
     const pBasis = new THREE.Matrix4().makeBasis(pLeft, tmpSample.normal, tmpSample.tangent);
     const padMat = new THREE.MeshBasicMaterial({
-      color: 0x34d399,
+      map: textures.boostPad,
       transparent: true,
-      opacity: 0.88,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
+      opacity: 0.96,
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
@@ -1143,7 +1343,7 @@ export function createSkyTrack(
     padMesh.position
       .copy(tmpSample.pos)
       .addScaledVector(tmpSample.right, ps.lat)
-      .addScaledVector(tmpSample.normal, 0.09);
+      .addScaledVector(tmpSample.normal, 0.085);
     padMesh.quaternion.setFromRotationMatrix(pBasis);
     group.add(padMesh);
     boostPads.push({
@@ -1157,23 +1357,33 @@ export function createSkyTrack(
     });
   });
 
-  // --- FLOATING GOLDEN AIR TRICK RINGS (hovering above jump ramp trajectories!) ---
+  // --- FLOATING GOLDEN AIR TRICK RINGS (dual-layered holographic sky targets above stunt & chain kickers!) ---
   const trickRings: TrickRing[] = [];
-  const trickRingGeo = new THREE.TorusGeometry(4.2, 0.34, 8, 22);
-  disposables.push(trickRingGeo);
+  const trickRingGeo = new THREE.TorusGeometry(4.3, 0.3, 10, 28);
+  const trickInnerGeo = new THREE.TorusGeometry(3.45, 0.14, 8, 24);
+  const trickInnerMat = new THREE.MeshBasicMaterial({
+    color: 0x67e8f9,
+    transparent: true,
+    opacity: 0.85,
+  });
+  disposables.push(trickRingGeo, trickInnerGeo, trickInnerMat);
   ramps.forEach((r, idx) => {
-    const ringS = wrapS(r.sEnd + 16.5);
+    if (r.kind === 'trim-slope') return;
+    if (r.kind === 'chain-kicker' && idx % 2 === 1) return;
+    const ringS = wrapS(r.sEnd + (r.kind === 'stunt' ? 18.5 : 15.0));
     sampleAtS(ringS, tmpSample);
-    const heightOff = 7.4 + (idx % 2) * 1.1;
+    const heightOff = r.kind === 'stunt' ? 7.6 + (idx % 2) * 1.1 : 6.4;
     const pLeft = tmpSample.right.clone().negate();
     const pBasis = new THREE.Matrix4().makeBasis(pLeft, tmpSample.normal, tmpSample.tangent);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xfacc15,
+      color: r.kind === 'stunt' ? 0xfacc15 : 0x22d3ee,
       transparent: true,
       opacity: 0.94,
     });
     disposables.push(ringMat);
     const rMesh = new THREE.Mesh(trickRingGeo, ringMat);
+    const innerRing = new THREE.Mesh(trickInnerGeo, trickInnerMat);
+    rMesh.add(innerRing);
     const wp = tmpSample.pos
       .clone()
       .addScaledVector(tmpSample.right, r.lateralCenter)
@@ -1182,7 +1392,7 @@ export function createSkyTrack(
     rMesh.quaternion.setFromRotationMatrix(pBasis);
     group.add(rMesh);
     trickRings.push({
-      id: idx + 1,
+      id: trickRings.length + 1,
       s: ringS,
       lateral: r.lateralCenter,
       heightOffset: heightOff,
@@ -1224,13 +1434,13 @@ export function createSkyTrack(
   addInst(beaconBulbGeo, beaconBulbMat, beaconBulbMats);
 
   // --- AMBIENT FLOATING SKY SPARKLES / EMBERS ---
-  const moteCount = 120;
+  const moteCount = 150;
   const motePositions = new Float32Array(moteCount * 3);
   for (let i = 0; i < moteCount; i++) {
     const angle = rng() * Math.PI * 2;
-    const rad = 25 + rng() * 270;
+    const rad = 40 + rng() * 420;
     motePositions[i * 3 + 0] = Math.cos(angle) * rad + center.x;
-    motePositions[i * 3 + 1] = 10 + rng() * 64;
+    motePositions[i * 3 + 1] = 10 + rng() * 68;
     motePositions[i * 3 + 2] = Math.sin(angle) * rad + center.z;
   }
   const moteGeo = new THREE.BufferGeometry();
@@ -1246,8 +1456,9 @@ export function createSkyTrack(
   group.add(motes);
   disposables.push(moteGeo, moteMat);
 
-  // --- GLOWING FLOATING SKY PORTAL RINGS (instanced: 1 draw call!) ---
-  const portalGeo = new THREE.TorusGeometry(trackHalfWidth * 1.18, 0.28, 5, 22, Math.PI * 1.18);
+  // --- ANCHORED TRACKSIDE PORTAL ARCHES (cleanly seated on deck edges — zero floating ends!) ---
+  const portalGeo = new THREE.TorusGeometry(trackHalfWidth + 0.55, 0.28, 8, 24, Math.PI);
+  const portalBaseGeo = new THREE.BoxGeometry(1.1, 1.4, 1.1);
   const portalMat = new THREE.MeshBasicMaterial({
     color: theme.gateColor,
     transparent: true,
@@ -1255,56 +1466,85 @@ export function createSkyTrack(
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  disposables.push(portalGeo, portalMat);
+  const portalBaseMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  disposables.push(portalGeo, portalBaseGeo, portalMat, portalBaseMat);
   const portalMats: THREE.Matrix4[] = [];
+  const portalBaseMats: THREE.Matrix4[] = [];
   for (let i = 14; i < SAMPLE_COUNT; i += 28) {
     const sm = samples[i];
     const pLeft = sm.right.clone().negate();
     const pBasis = new THREE.Matrix4().makeBasis(pLeft, sm.normal, sm.tangent);
-    dummy.position.copy(sm.pos).addScaledVector(sm.normal, 1.5);
+    dummy.position.copy(sm.pos).addScaledVector(sm.normal, 0.45);
     dummy.quaternion.setFromRotationMatrix(pBasis);
-    dummy.rotateZ(-0.09 * Math.PI);
     dummy.scale.setScalar(1);
     dummy.updateMatrix();
     portalMats.push(dummy.matrix.clone());
+
+    for (const side of [-1, 1]) {
+      dummy.position
+        .copy(sm.pos)
+        .addScaledVector(sm.right, side * (trackHalfWidth + 0.55))
+        .addScaledVector(sm.normal, 0.2);
+      dummy.quaternion.setFromRotationMatrix(pBasis);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      portalBaseMats.push(dummy.matrix.clone());
+    }
   }
   addInst(portalGeo, portalMat, portalMats);
+  addInst(portalBaseGeo, portalBaseMat, portalBaseMats);
 
-  // --- GLOWING ROAD-EDGE CHEVRON PYLONS (instanced: 1 draw call!) ---
+  // --- GLOWING ROAD-EDGE CHEVRON PYLONS (with slim support stems so crystals feel grounded!) ---
+  const spireStemGeo = new THREE.CylinderGeometry(0.08, 0.14, 4.6, 5);
   const spireGeo = new THREE.OctahedronGeometry(0.45, 0);
   const spireMat = new THREE.MeshBasicMaterial({
     color: theme.beaconColor,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.82,
   });
-  disposables.push(spireGeo, spireMat);
+  disposables.push(spireStemGeo, spireGeo, spireMat);
+  const spireStemMats: THREE.Matrix4[] = [];
   const spireMats: THREE.Matrix4[] = [];
   for (let i = 0; i < SAMPLE_COUNT; i += 10) {
     const sm = samples[i];
+    const pLeft = sm.right.clone().negate();
+    const pBasis = new THREE.Matrix4().makeBasis(pLeft, sm.normal, sm.tangent);
     for (const side of [-1, 1]) {
       dummy.position
         .copy(sm.pos)
-        .addScaledVector(sm.right, side * (sm.halfWidth + 2.4))
-        .addScaledVector(sm.normal, 5.2 + ((i / 10) % 2) * 1.4);
+        .addScaledVector(sm.right, side * (sm.halfWidth + 1.5))
+        .addScaledVector(sm.normal, 2.0);
+      dummy.quaternion.setFromRotationMatrix(pBasis);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      spireStemMats.push(dummy.matrix.clone());
+
+      dummy.position
+        .copy(sm.pos)
+        .addScaledVector(sm.right, side * (sm.halfWidth + 1.5))
+        .addScaledVector(sm.normal, 4.85 + ((i / 10) % 2) * 0.65);
       dummy.rotation.set(0, i * 0.25, 0);
-      dummy.scale.set(0.75, 1.65, 0.75);
+      dummy.scale.set(0.75, 1.45, 0.75);
       dummy.updateMatrix();
       spireMats.push(dummy.matrix.clone());
     }
   }
+  addInst(spireStemGeo, portalBaseMat, spireStemMats);
   addInst(spireGeo, spireMat, spireMats);
 
-  // --- INSTANCED ROADSIDE STREETLIGHTS (2 draw calls total, warm glow in sunset/night!) ---
-  const streetPoleGeo = new THREE.CylinderGeometry(0.14, 0.22, 8.2, 5);
-  const streetBulbGeo = new THREE.BoxGeometry(1.4, 0.28, 0.55);
+  // --- INSTANCED ROADSIDE STREETLIGHTS (with physical cantilever arm bracket — zero floating bulbs!) ---
+  const streetPoleGeo = new THREE.CylinderGeometry(0.14, 0.24, 8.2, 6);
+  const streetArmGeo = new THREE.BoxGeometry(1.75, 0.16, 0.18);
+  const streetBulbGeo = new THREE.BoxGeometry(1.15, 0.22, 0.55);
   const streetPoleMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
   const streetBulbMat = new THREE.MeshBasicMaterial({
     color: 0xfef3c7,
     transparent: true,
     opacity: 0.45,
   });
-  disposables.push(streetPoleGeo, streetBulbGeo, streetPoleMat, streetBulbMat);
+  disposables.push(streetPoleGeo, streetArmGeo, streetBulbGeo, streetPoleMat, streetBulbMat);
   const streetPoleMats: THREE.Matrix4[] = [];
+  const streetArmMats: THREE.Matrix4[] = [];
   const streetBulbMats: THREE.Matrix4[] = [];
   for (let i = 6; i < SAMPLE_COUNT; i += 14) {
     const sm = samples[i];
@@ -1322,12 +1562,22 @@ export function createSkyTrack(
 
     dummy.position
       .copy(sm.pos)
-      .addScaledVector(sm.right, side * (sm.halfWidth + 0.55))
-      .addScaledVector(sm.normal, 8.05);
+      .addScaledVector(sm.right, side * (sm.halfWidth + 0.65))
+      .addScaledVector(sm.normal, 8.02);
+    dummy.quaternion.setFromRotationMatrix(pBasis);
+    dummy.updateMatrix();
+    streetArmMats.push(dummy.matrix.clone());
+
+    dummy.position
+      .copy(sm.pos)
+      .addScaledVector(sm.right, side * (sm.halfWidth + 0.2))
+      .addScaledVector(sm.normal, 7.88);
+    dummy.quaternion.setFromRotationMatrix(pBasis);
     dummy.updateMatrix();
     streetBulbMats.push(dummy.matrix.clone());
   }
   addInst(streetPoleGeo, streetPoleMat, streetPoleMats);
+  addInst(streetArmGeo, streetPoleMat, streetArmMats);
   addInst(streetBulbGeo, streetBulbMat, streetBulbMats);
 
   const setEnvironmentStyle = (timeOfDay: TimeOfDay, weather: WeatherMode) => {
@@ -1389,10 +1639,14 @@ export function createSkyTrack(
     }
   };
 
-  const updateAtmosphere = (_dt: number, elapsedClock: number) => {
+  const updateAtmosphere = (dt: number, elapsedClock: number) => {
     cloudLayerA.position.x = Math.sin(elapsedClock * 0.14) * 32;
     cloudLayerB.position.x = Math.cos(elapsedClock * 0.11) * 40;
     motes.rotation.y = elapsedClock * 0.025;
+    // Animate scrolling energy chevrons on stunt ramps, Evade trim slopes, and nitro boost pads!
+    textures.ramp.offset.y = (textures.ramp.offset.y - dt * 0.72) % 1;
+    textures.trimRamp.offset.y = (textures.trimRamp.offset.y - dt * 1.15) % 1;
+    textures.boostPad.offset.y = (textures.boostPad.offset.y - dt * 1.45) % 1;
   };
 
   let coinFrameParity = 0;

@@ -22,7 +22,8 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { getTitleExclusiveAccessories } from '../game/cosmetics';
+import { getTitleExclusiveAccessories, RARITY_META } from '../game/cosmetics';
+import { CosmeticArt } from './CosmeticArt';
 import { haptics } from '../game/haptics';
 import {
   AssistLevel,
@@ -1082,34 +1083,74 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
                 )}
               </form>
 
+              {/* Equipped Title Reward Set Showcase */}
+              {(() => {
+                const activeTitle = PLAYER_TITLES.find((t) => t.id === equippedTitleId) ?? PLAYER_TITLES[0];
+                const activeRewards = getTitleExclusiveAccessories(activeTitle.id);
+                if (activeRewards.length === 0) return null;
+                return (
+                  <div
+                    className="rounded-2xl p-3 ring-1"
+                    style={{ backgroundColor: activeTitle.bgHex, borderColor: activeTitle.borderHex }}
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span
+                        className="font-display text-xs font-extrabold tracking-wider"
+                        style={{ color: activeTitle.colorHex }}
+                      >
+                        {activeTitle.label} SET EQUIPPED
+                      </span>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-white/80">
+                        {activeRewards.length} Exclusive Pieces
+                      </span>
+                    </div>
+                    <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
+                      {activeRewards.map((acc) => (
+                        <div
+                          key={acc.id}
+                          className="flex w-[74px] shrink-0 flex-col items-center gap-1 rounded-xl bg-slate-950/65 p-1.5 text-center ring-1 ring-white/10"
+                        >
+                          <CosmeticArt kind="accessory" accessory={acc} size="sm" />
+                          <span className="w-full truncate text-[9px] font-extrabold uppercase text-slate-200">
+                            {acc.slot}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div>
                 <div className="mb-2 flex items-center justify-between text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                  <span>Your Titles</span>
+                  <span>Your Titles &amp; Exclusive Sets</span>
                   <span className="text-yellow-300">
                     {unlockedTitleIds.length}/{PLAYER_TITLES.length}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {PLAYER_TITLES.map((t) => {
                     const unlocked =
                       unlockedTitleIds.includes(t.id) ||
                       (t.unlockLevel !== undefined && playerLevel >= t.unlockLevel);
                     const equipped = equippedTitleId === t.id;
+                    const rewards = getTitleExclusiveAccessories(t.id);
+                    const hasGlider = rewards.some((r) => r.slot === 'glider');
                     return (
                       <button
                         key={t.id}
                         type="button"
                         disabled={!unlocked}
                         onClick={() => unlocked && onEquipTitle(t.id)}
-                        className={`flex min-h-[54px] flex-col items-start justify-center rounded-2xl px-3 py-2 text-left transition ${
+                        className={`flex min-h-[68px] flex-col items-start justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-left transition ${
                           equipped
                             ? 'ring-2 ring-white active:scale-95'
                             : unlocked
                               ? 'ring-1 ring-white/15 hover:ring-white/40 active:scale-95'
-                              : 'cursor-not-allowed opacity-55 ring-1 ring-white/10'
+                              : 'cursor-not-allowed opacity-65 ring-1 ring-white/10'
                         }`}
                         style={{
-                          backgroundColor: unlocked ? t.bgHex : 'rgba(15,23,42,0.7)',
+                          backgroundColor: unlocked ? t.bgHex : 'rgba(15,23,42,0.72)',
                           borderColor: unlocked ? t.borderHex : undefined,
                         }}
                       >
@@ -1126,15 +1167,30 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({
                             <Lock className="h-3 w-3 shrink-0 text-slate-400" />
                           ) : null}
                         </span>
-                        <span className="mt-0.5 text-[10px] font-semibold text-slate-300/90">
+                        {rewards.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {rewards.map((r) => (
+                              <span
+                                key={r.id}
+                                className="rounded-md bg-slate-950/60 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide"
+                                style={{ color: unlocked ? RARITY_META[r.rarity].colorHex : '#94a3b8' }}
+                              >
+                                {r.slot}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <span className="text-[10px] font-semibold text-slate-300/90">
                           {equipped
-                            ? 'Equipped'
+                            ? 'Equipped · Full set active'
                             : unlocked
-                              ? 'Tap to equip'
+                              ? hasGlider
+                                ? `Tap to equip + ${rewards.length} items & glider`
+                                : 'Tap to equip'
                               : t.unlockLevel
-                                ? `Reach Lv. ${t.unlockLevel}`
-                                : getTitleExclusiveAccessories(t.id).length > 0
-                                  ? 'Code + Aura'
+                                ? `Reach Lv. ${t.unlockLevel}${hasGlider ? ` · ${rewards.length} items + Glider` : ''}`
+                                : rewards.length > 0
+                                  ? `Code · ${rewards.length} items + Glider`
                                   : 'Redeem Code'}
                         </span>
                       </button>

@@ -118,6 +118,7 @@ function sanitizeControlLayout(raw: unknown): ControlLayoutSettings {
       wheel: { ...DEFAULT_CONTROL_LAYOUT.wheel },
       ability: { ...DEFAULT_CONTROL_LAYOUT.ability },
       brake: { ...DEFAULT_CONTROL_LAYOUT.brake },
+      airGas: { ...DEFAULT_CONTROL_LAYOUT.airGas },
       dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
     };
   }
@@ -126,6 +127,7 @@ function sanitizeControlLayout(raw: unknown): ControlLayoutSettings {
     wheel: sanitizeControlItem(obj.wheel, DEFAULT_CONTROL_LAYOUT.wheel),
     ability: sanitizeControlItem(obj.ability, DEFAULT_CONTROL_LAYOUT.ability),
     brake: sanitizeControlItem(obj.brake, DEFAULT_CONTROL_LAYOUT.brake),
+    airGas: sanitizeControlItem(obj.airGas, DEFAULT_CONTROL_LAYOUT.airGas),
     dash: sanitizeControlItem(obj.dash, DEFAULT_CONTROL_LAYOUT.dash),
   };
 }
@@ -297,6 +299,7 @@ function sanitizeCosmetics(
     rear: checkAcc(c.rear, 'rear'),
     aura: checkAcc(c.aura, 'aura'),
     underglow: checkAcc(c.underglow, 'underglow'),
+    glider: checkAcc(c.glider, 'glider'),
     winEffect,
   };
 }

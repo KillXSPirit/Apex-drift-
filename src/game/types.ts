@@ -194,6 +194,7 @@ export interface ControlLayoutSettings {
   wheel: ControlItemLayout;
   ability: ControlItemLayout;
   brake: ControlItemLayout;
+  airGas: ControlItemLayout;
   dash: ControlItemLayout;
 }
 
@@ -201,6 +202,7 @@ export const DEFAULT_CONTROL_LAYOUT: ControlLayoutSettings = {
   wheel: { offsetX: 0, offsetY: 0, scale: 1 },
   ability: { offsetX: 0, offsetY: 0, scale: 1 },
   brake: { offsetX: 0, offsetY: 0, scale: 1 },
+  airGas: { offsetX: 0, offsetY: 0, scale: 1 },
   dash: { offsetX: 0, offsetY: 0, scale: 1 },
 };
 
@@ -576,6 +578,15 @@ export function getWorldSpec(id: WorldId): WorldSpec {
   return WORLDS.find((w) => w.id === id) ?? WORLDS[0];
 }
 
+export interface CarTrimBonus {
+  label: string;
+  heightMult: number;
+  speedMult: number;
+  chainWindowBonus: number;
+  hitboxBonus: number;
+  airStrafeBonus: number;
+}
+
 export interface CarSpec {
   id: CarId;
   name: string;
@@ -596,6 +607,7 @@ export interface CarSpec {
     boost: number;
   };
   ownerExclusive?: boolean;
+  trimBonus?: CarTrimBonus;
   ability: CarAbilitySpec;
 }
 
@@ -886,6 +898,10 @@ export interface TelemetryFrame {
   airSpinDeg: number;
   skyFloating: boolean;
   skyFloatLift: number;
+  trimChain: number;
+  trimBoostActive: boolean;
+  trimPrimeActive: boolean;
+  airThrottle: -1 | 0 | 1;
   tiltDeg: number;
   gear: number;
   rpmRatio: number;
@@ -1138,6 +1154,14 @@ export const CAR_CATALOG: ReadonlyArray<CarSpec> = [
     boostPower: 1.0,
     maxMphDisplay: 176,
     stats: { speed: 60, drift: 80, boost: 65 },
+    trimBonus: {
+      label: 'TRIM +12%',
+      heightMult: 1.12,
+      speedMult: 1.08,
+      chainWindowBonus: 0.8,
+      hitboxBonus: 0.55,
+      airStrafeBonus: 1.2,
+    },
     ability: {
       id: 'quick-kick',
       name: 'Quick Kick',
@@ -1288,13 +1312,21 @@ export const CAR_CATALOG: ReadonlyArray<CarSpec> = [
     boostPower: 1.33,
     maxMphDisplay: 256,
     stats: { speed: 90, drift: 94, boost: 89 },
+    trimBonus: {
+      label: 'SURF PRO · +24% FLY',
+      heightMult: 1.24,
+      speedMult: 1.2,
+      chainWindowBonus: 1.6,
+      hitboxBonus: 1.2,
+      airStrafeBonus: 1.55,
+    },
     ability: {
       id: 'micro-slip',
-      name: 'Micro-Slip',
-      shortLabel: 'SLIP',
-      description: 'Glides through bumps cleanly with extra corner grip (1.8s).',
-      cooldownSec: 11,
-      durationSec: 1.8,
+      name: 'Surf Trim',
+      shortLabel: 'SURF',
+      description: 'Glides through bumps with extra grip & primes a +24% Evade rebound on your next ramp trim.',
+      cooldownSec: 10,
+      durationSec: 2.6,
       colorHex: '#2dd4bf',
     },
   },
@@ -1313,13 +1345,21 @@ export const CAR_CATALOG: ReadonlyArray<CarSpec> = [
     boostPower: 1.36,
     maxMphDisplay: 262,
     stats: { speed: 92, drift: 91, boost: 93 },
+    trimBonus: {
+      label: 'TRIM PRO · +28% FLY',
+      heightMult: 1.28,
+      speedMult: 1.18,
+      chainWindowBonus: 1.4,
+      hitboxBonus: 1.0,
+      airStrafeBonus: 1.4,
+    },
     ability: {
       id: 'thermal-hop',
-      name: 'Thermal Hop',
-      shortLabel: 'HOP',
-      description: 'Pops up for quick spins or cliff saves with a 0.6s push.',
-      cooldownSec: 10,
-      durationSec: 0.6,
+      name: 'Trim Slam',
+      shortLabel: 'SLAM',
+      description: 'On ground: launches sky-high. Mid-air: slams down into any ramp for a massive Evade rebound boost!',
+      cooldownSec: 8.5,
+      durationSec: 1.8,
       colorHex: '#fb923c',
     },
   },
@@ -1338,13 +1378,21 @@ export const CAR_CATALOG: ReadonlyArray<CarSpec> = [
     boostPower: 1.38,
     maxMphDisplay: 268,
     stats: { speed: 95, drift: 95, boost: 94 },
+    trimBonus: {
+      label: 'GLIDE PRO · +32% FLY',
+      heightMult: 1.32,
+      speedMult: 1.16,
+      chainWindowBonus: 1.8,
+      hitboxBonus: 0.9,
+      airStrafeBonus: 1.5,
+    },
     ability: {
       id: 'slipstream',
-      name: 'Slipstream',
-      shortLabel: 'DRAFT',
-      description: 'Clean +15% aero speed glide along straights for 2.2s.',
-      cooldownSec: 12,
-      durationSec: 2.2,
+      name: 'Aero Trim',
+      shortLabel: 'AERO',
+      description: 'Clean +15% speed glide on straights & primes a soaring +32% upward lift on your next ramp trim.',
+      cooldownSec: 10.5,
+      durationSec: 2.6,
       colorHex: '#38bdf8',
     },
   },
@@ -1413,13 +1461,21 @@ export const CAR_CATALOG: ReadonlyArray<CarSpec> = [
     boostPower: 1.46,
     maxMphDisplay: 292,
     stats: { speed: 100, drift: 99, boost: 100 },
+    trimBonus: {
+      label: 'VOID TRIM · +36% FLY',
+      heightMult: 1.36,
+      speedMult: 1.24,
+      chainWindowBonus: 2.0,
+      hitboxBonus: 1.4,
+      airStrafeBonus: 1.6,
+    },
     ability: {
       id: 'warp-surge',
-      name: 'Warp Surge',
+      name: 'Warp Trim',
       shortLabel: 'WARP',
-      description: 'Phases forward +24m with ghost immunity and a plasma surge.',
-      cooldownSec: 12,
-      durationSec: 1.0,
+      description: 'Phases +26m ahead, lifts into air-chain & primes an explosive Void Trim rebound on your next ramp!',
+      cooldownSec: 11,
+      durationSec: 2.4,
       colorHex: '#e879f9',
     },
   },
@@ -1489,11 +1545,19 @@ export const CAR_CATALOG: ReadonlyArray<CarSpec> = [
     boostPower: 1.58,
     maxMphDisplay: 345,
     stats: { speed: 100, drift: 100, boost: 100 },
+    trimBonus: {
+      label: 'MONARCH · +40% FLY',
+      heightMult: 1.4,
+      speedMult: 1.28,
+      chainWindowBonus: 2.4,
+      hitboxBonus: 1.6,
+      airStrafeBonus: 1.65,
+    },
     ability: {
       id: 'royal-judgment',
       name: 'Royal Judgment',
       shortLabel: 'MONARCH',
-      description: 'Owner signature power: warps +24m, fills boost & Fever, magnetizes coins and blasts rivals wide.',
+      description: 'Owner signature power: warps +24m, primes Monarch Super-Trim (+40% fly), fills boost & Fever and blasts rivals.',
       cooldownSec: 7.5,
       durationSec: 3.2,
       colorHex: '#facc15',
@@ -1545,7 +1609,8 @@ export type GuideDemoId =
   | 'slip-cancel'
   | 'ghost-vault'
   | 'aero-slingshot'
-  | 'void-rewind';
+  | 'void-rewind'
+  | 'ramp-trim';
 
 export interface GuideEntry {
   id: GuideDemoId;
@@ -1769,5 +1834,20 @@ export const GUIDE_ENTRIES: ReadonlyArray<GuideEntry> = [
       'Blast nearby rivals back, warp +18m in ghost mode & grab +40 coins!',
     ],
     proTip: 'Save this for packed rival groups to steal 1st place before the finish!',
+  },
+  {
+    id: 'ramp-trim',
+    category: 'trick',
+    name: 'Ramp Trim',
+    reward: '+40 → +155 Chain Boost',
+    difficulty: 'Easy',
+    accent: '#22d3ee',
+    summary: 'Drop from the air or Sky-Float onto any glowing Stunt Ramp, cyan Trim Slope, or banked curb lip to redirect falling speed into a soaring Evade-style fly-up. Chain Trims across the 20 track ramps for ×2, ×3, ×4+ boosts!',
+    steps: [
+      'Launch off any ramp, chain kicker, or Sky-Float and carve steering toward the next slope.',
+      'Hold Brake mid-air to dive faster onto a ramp — bigger drops mean BIGGER rebound height!',
+      'Drive Trim Pro cars (Magma Buggy, Phantom Drift, Aurora Valkyrie, Nebula Phantom, Apex Monarch) for Trim Slam & +24–40% fly boosts.',
+    ],
+    proTip: 'On Magma Buggy, press Ability in mid-air to TRIM SLAM straight down into a ramp for a massive Super-Trim explosion!',
   },
 ];

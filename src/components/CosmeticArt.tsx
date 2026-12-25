@@ -1,6 +1,10 @@
 import React from 'react';
 import abilityOwnerImg from '../assets/images/ability_owner_art_1798115102454.jpg';
 import abilitySecretImg from '../assets/images/ability_secret_art_1798115101104.jpg';
+import abilityKineticImg from '../assets/images/ability_emblem_kinetic_1798207232933.jpg';
+import abilityImpactImg from '../assets/images/ability_emblem_impact_1798207233053.jpg';
+import abilityPhaseImg from '../assets/images/ability_emblem_phase_1798207234042.jpg';
+import abilityEnergyImg from '../assets/images/ability_emblem_energy_1798207232766.jpg';
 import auraVfxV2Img from '../assets/images/aura_vfx_v2_1798115958116.jpg';
 import crateAccessoryV2Img from '../assets/images/crate_accessory_v2_1798115958754.jpg';
 import crateWinFxV2Img from '../assets/images/crate_win_fx_v2_1798115958396.jpg';
@@ -22,6 +26,10 @@ export const SHOP_ART = {
   auraCelestial: auraVfxV2Img,
   abilityOwner: abilityOwnerImg,
   abilitySecret: abilitySecretImg,
+  abilityKinetic: abilityKineticImg,
+  abilityImpact: abilityImpactImg,
+  abilityPhase: abilityPhaseImg,
+  abilityEnergy: abilityEnergyImg,
   heroBanner: shopHeroV2Img,
   driverShowcase: driverShowcaseV2Img,
   podiumBg: podiumBgV2Img,
@@ -150,6 +158,14 @@ const ShapeVector: React.FC<{
           <circle cx="40" cy="40" r="7" fill="#fff" />
         </g>
       );
+    case 'laurel-crown':
+      return (
+        <g>
+          <path d="M22 52 Q12 34 26 20 M58 52 Q68 34 54 20" fill="none" stroke={primary} strokeWidth="4.5" strokeLinecap="round" />
+          <path d="M20 42 L13 38 M21 32 L15 26 M60 42 L67 38 M59 32 L65 26" stroke={secondary} strokeWidth="3" strokeLinecap="round" />
+          <polygon points="40,16 44,29 56,33 44,37 40,50 36,37 24,33 36,29" fill={secondary} stroke={primary} strokeWidth="1.5" />
+        </g>
+      );
     case 'gt-wing':
       return (
         <g>
@@ -236,6 +252,30 @@ const ShapeVector: React.FC<{
           <circle cx="40" cy="40" r="6" fill={accent} />
         </g>
       );
+    case 'sovereign-wings':
+      return (
+        <g>
+          <path d="M36 48 Q18 46 6 20 Q20 24 31 33 Q18 18 14 10 Q28 18 36 32 Z" fill="#0f172a" stroke={primary} strokeWidth="2.2" strokeLinejoin="round" />
+          <path d="M44 48 Q62 46 74 20 Q60 24 49 33 Q62 18 66 10 Q52 18 44 32 Z" fill="#0f172a" stroke={primary} strokeWidth="2.2" strokeLinejoin="round" />
+          <polygon points="40,26 45,38 40,52 35,38" fill={primary} stroke="#fff" strokeWidth="1.4" />
+        </g>
+      );
+    case 'holo-wings':
+      return (
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <polygon points="36,44 8,20 18,36 10,44 34,52" fill={primary} opacity="0.28" stroke={primary} strokeWidth="2.2" />
+          <polygon points="44,44 72,20 62,36 70,44 46,52" fill={primary} opacity="0.28" stroke={primary} strokeWidth="2.2" />
+          <polygon points="40,24 45,36 40,48 35,36" fill={secondary} stroke="#fff" strokeWidth="1.5" />
+        </g>
+      );
+    case 'trophy-wings':
+      return (
+        <g strokeLinejoin="round">
+          <path d="M36 48 Q16 44 8 22 L28 32 L14 14 L36 30 Z" fill={primary} stroke={secondary} strokeWidth="2" />
+          <path d="M44 48 Q64 44 72 22 L52 32 L66 14 L44 30 Z" fill={primary} stroke={secondary} strokeWidth="2" />
+          <polygon points="40,22 44,34 52,36 44,40 40,52 36,40 28,36 36,34" fill="#fff" stroke={primary} strokeWidth="1.5" />
+        </g>
+      );
     case 'ring-orbit':
       return (
         <g>
@@ -303,6 +343,98 @@ const ShapeVector: React.FC<{
           <ellipse cx="40" cy="40" rx="28" ry="11" fill="none" stroke={primary} strokeWidth="4.5" />
           <ellipse cx="40" cy="40" rx="23" ry="9" transform="rotate(34 40 40)" fill="none" stroke={secondary} strokeWidth="3" />
           <polygon points="40,18 44,34 60,40 44,46 40,62 36,46 20,40 36,34" fill="#fff" />
+        </g>
+      );
+    case 'champion-ring':
+      return (
+        <g>
+          <ellipse cx="40" cy="42" rx="27" ry="12" fill="none" stroke={primary} strokeWidth="4.5" />
+          <polygon points="40,12 44,24 56,28 44,32 40,44 36,32 24,28 36,24" fill={secondary} stroke={primary} strokeWidth="1.5" />
+          <circle cx="15" cy="42" r="3.5" fill="#fff" />
+          <circle cx="65" cy="42" r="3.5" fill="#fff" />
+        </g>
+      );
+    case 'glider-delta':
+      return (
+        <g>
+          <polygon points="40,14 74,46 52,44 40,60 28,44 6,46" fill={primary} stroke={secondary} strokeWidth="2.4" strokeLinejoin="round" />
+          <line x1="40" y1="16" x2="40" y2="58" stroke={secondary} strokeWidth="3.2" strokeLinecap="round" />
+          <polyline points="12,44 40,22 68,44" fill="none" stroke={accent} strokeWidth="2.4" strokeLinejoin="round" />
+        </g>
+      );
+    case 'glider-jet':
+      return (
+        <g>
+          <polygon points="40,16 74,42 56,48 40,40 24,48 6,42" fill={primary} stroke={secondary} strokeWidth="2.2" strokeLinejoin="round" />
+          <rect x="20" y="38" width="9" height="18" rx="4" fill="#0f172a" stroke={secondary} strokeWidth="2" />
+          <rect x="51" y="38" width="9" height="18" rx="4" fill="#0f172a" stroke={secondary} strokeWidth="2" />
+          <polygon points="24.5,56 20,68 29,68" fill={accent} />
+          <polygon points="55.5,56 51,68 60,68" fill={accent} />
+        </g>
+      );
+    case 'glider-cyber':
+      return (
+        <g>
+          <polygon points="40,14 75,34 62,48 40,36 18,48 5,34" fill={primary} opacity="0.88" stroke={secondary} strokeWidth="2.2" strokeLinejoin="round" />
+          <polygon points="40,28 66,46 40,62 14,46" fill="none" stroke={accent} strokeWidth="2.4" strokeDasharray="5 3" />
+          <circle cx="40" cy="36" r="5" fill="#fff" />
+        </g>
+      );
+    case 'glider-phoenix':
+      return (
+        <g fill={primary} stroke={secondary} strokeWidth="2" strokeLinejoin="round">
+          <path d="M40 44 L8 18 L18 34 L10 42 L26 46 L18 56 L36 52 L40 66 L44 52 L62 56 L54 46 L70 42 L62 34 L72 18 Z" />
+          <polygon points="40,20 45,38 40,52 35,38" fill={secondary} />
+        </g>
+      );
+    case 'glider-halo':
+      return (
+        <g>
+          <ellipse cx="40" cy="22" rx="18" ry="6" fill="none" stroke={primary} strokeWidth="3.5" />
+          <path d="M36 44 Q14 44 6 24 Q20 26 32 34 Z" fill={primary} stroke={secondary} strokeWidth="2" />
+          <path d="M44 44 Q66 44 74 24 Q60 26 48 34 Z" fill={primary} stroke={secondary} strokeWidth="2" />
+          <polygon points="40,30 45,42 40,58 35,42" fill="#fff" />
+        </g>
+      );
+    case 'glider-monarch':
+      return (
+        <g>
+          <polygon points="40,18 75,38 64,54 40,42 16,54 5,38" fill="#0f172a" stroke={primary} strokeWidth="2.8" strokeLinejoin="round" />
+          <polyline points="10,39 40,21 70,39" fill="none" stroke={primary} strokeWidth="3.2" strokeLinejoin="round" />
+          <path d="M29 22 L33 12 L40 18 L47 12 L51 22 Z" fill={primary} stroke={secondary} strokeWidth="1.5" />
+          <polygon points="40,28 45,38 40,50 35,38" fill="#fff" />
+        </g>
+      );
+    case 'glider-dev':
+      return (
+        <g>
+          <polygon points="40,14 74,36 62,50 40,38 18,50 6,36" fill={primary} opacity="0.32" stroke={primary} strokeWidth="2.4" strokeLinejoin="round" />
+          <polygon points="40,14 74,36 40,58 6,36" fill="none" stroke={secondary} strokeWidth="2.2" strokeDasharray="5 3" />
+          <rect x="33" y="29" width="14" height="14" rx="2" transform="rotate(45 40 36)" fill={secondary} stroke="#fff" strokeWidth="1.8" />
+        </g>
+      );
+    case 'glider-champion':
+      return (
+        <g>
+          <polygon points="40,14 76,38 60,52 40,40 20,52 4,38" fill={primary} stroke={secondary} strokeWidth="2.6" strokeLinejoin="round" />
+          <polyline points="8,38 40,18 72,38" fill="none" stroke={secondary} strokeWidth="3" strokeLinejoin="round" />
+          <polygon points="40,22 44,34 54,37 44,40 40,52 36,40 26,37 36,34" fill="#fff" />
+        </g>
+      );
+    case 'glider-drift':
+      return (
+        <g strokeLinejoin="round">
+          <path d="M40 42 L6 16 L18 34 L8 44 L26 48 L18 58 L36 52 L40 66 L44 52 L62 58 L54 48 L72 44 L62 34 L74 16 Z" fill="#1a0d0b" stroke={primary} strokeWidth="2.4" />
+          <polygon points="40,22 45,38 40,54 35,38" fill={secondary} />
+        </g>
+      );
+    case 'glider-seraph':
+      return (
+        <g>
+          <ellipse cx="40" cy="20" rx="19" ry="5.5" fill="none" stroke={secondary} strokeWidth="3" />
+          <path d="M36 44 Q12 42 4 20 Q20 26 32 34 Z" fill={primary} stroke={secondary} strokeWidth="2" />
+          <path d="M44 44 Q68 42 76 20 Q60 26 48 34 Z" fill={primary} stroke={secondary} strokeWidth="2" />
+          <polygon points="40,28 45,42 40,60 35,42" fill="#fff" />
         </g>
       );
     case 'glow-bar':

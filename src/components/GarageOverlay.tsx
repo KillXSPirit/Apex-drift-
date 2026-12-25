@@ -303,6 +303,15 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
                     style={{ backgroundColor: customPaint ?? car.accentHex }}
                   />
                   {car.name}
+                  {car.trimBonus && (
+                    <span
+                      className={`rounded px-1 py-px text-[8px] font-black tracking-wider ${
+                        active ? 'bg-cyan-500 text-slate-950' : 'bg-cyan-400/20 text-cyan-300'
+                      }`}
+                    >
+                      TRM
+                    </span>
+                  )}
                 </span>
                 <span
                   className={`mt-0.5 whitespace-nowrap text-[10px] font-bold ${
@@ -376,6 +385,11 @@ export const GarageOverlay: React.FC<GarageOverlayProps> = ({
                   <span className="font-semibold text-slate-400">
                     {spec.ability.cooldownSec}s cooldown
                   </span>
+                  {spec.trimBonus && (
+                    <span className="rounded bg-cyan-400/18 px-1.5 py-0.5 font-display text-[9px] font-extrabold tracking-wider text-cyan-300 ring-1 ring-cyan-400/45">
+                      {spec.trimBonus.label}
+                    </span>
+                  )}
                   <p className="w-full text-[11px] font-medium text-slate-300/90">
                     {spec.ability.description}
                   </p>

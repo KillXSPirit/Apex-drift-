@@ -62,6 +62,7 @@ function buildMutablePayload(user: User, rawSave: SaveData) {
       rear: s.equippedCosmetics.rear ?? null,
       aura: s.equippedCosmetics.aura ?? null,
       underglow: s.equippedCosmetics.underglow ?? null,
+      glider: s.equippedCosmetics.glider ?? null,
       winEffect: s.equippedCosmetics.winEffect,
     },
     unlockedSpecialAbilities: s.unlockedSpecialAbilities.slice(0, 16),

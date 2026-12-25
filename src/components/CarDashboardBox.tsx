@@ -50,13 +50,19 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
         mphRef.current.textContent = mphStr;
       }
 
-      const gearStr = t.hyperSnapActive
-        ? 'SNAP'
-        : t.boostActive
-          ? 'BST'
-          : carId === 'cyber-electric'
-            ? 'D'
-            : `G${t.gear}`;
+      const gearStr = t.trimBoostActive
+        ? t.trimChain >= 2
+          ? `T×${t.trimChain}`
+          : 'TRM'
+        : t.trimPrimeActive
+          ? 'PRM'
+          : t.hyperSnapActive
+            ? 'SNAP'
+            : t.boostActive
+              ? 'BST'
+              : carId === 'cyber-electric'
+                ? 'D'
+                : `G${t.gear}`;
       if (gearRef.current && gearStr !== c.gear) {
         c.gear = gearStr;
         gearRef.current.textContent = gearStr;
@@ -74,6 +80,12 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
         if (t.phaseBlinkActive) {
           sText = 'PHASE BLINK';
           sCol = '#67e8f9';
+        } else if (t.trimPrimeActive) {
+          sText = 'TRIM PRIMED';
+          sCol = '#fb923c';
+        } else if (t.trimBoostActive) {
+          sText = t.trimChain >= 2 ? `TRIM CHAIN ×${t.trimChain}` : 'TRIM BOOST';
+          sCol = t.trimChain >= 3 ? '#e879f9' : t.trimChain >= 2 ? '#fde047' : '#22d3ee';
         } else if (t.hyperSnapActive) {
           sText = 'HYPER-SNAP';
           sCol = '#d8b4fe';
@@ -86,6 +98,12 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
         } else if (t.isDrifting) {
           sText = t.driftCombo >= 2 ? `COMBO ×${t.driftCombo}` : 'CHARGING';
           sCol = '#fde047';
+        } else if (t.airThrottle === 1) {
+          sText = 'AIR SURGE';
+          sCol = '#22d3ee';
+        } else if (t.airThrottle === -1) {
+          sText = 'AIR BRAKE';
+          sCol = '#fb7185';
         } else if (t.skyFloating) {
           const liftPct = Math.round(t.skyFloatLift * 100);
           sText = t.skyFloatLift < 0.48 ? `SINKING · ${liftPct}%` : `GLIDE · ${liftPct}%`;
@@ -123,10 +141,18 @@ export const CarDashboardBox = forwardRef<CarDashboardHandle, CarDashboardBoxPro
               : '#38bdf8'
           : t.phaseBlinkActive
             ? '#67e8f9'
-            : t.hyperSnapActive
-              ? '#a855f7'
-              : t.boostActive
-                ? '#f97316'
+            : t.trimPrimeActive
+              ? '#fb923c'
+              : t.trimBoostActive
+                ? t.trimChain >= 3
+                  ? '#e879f9'
+                  : t.trimChain >= 2
+                    ? '#fde047'
+                    : '#22d3ee'
+              : t.hyperSnapActive
+                ? '#a855f7'
+                : t.boostActive
+                  ? '#f97316'
                 : t.driftCharged
                   ? '#38bdf8'
                 : carId === 'delivery-pickup'

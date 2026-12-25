@@ -41,11 +41,12 @@ service cloud.firestore {
     function isValidEquippedCosmetics(m) {
       return m is map
         && m.keys().hasAll(['roof', 'rear', 'aura', 'underglow', 'winEffect'])
-        && m.keys().hasOnly(['roof', 'rear', 'aura', 'underglow', 'winEffect'])
+        && m.keys().hasOnly(['roof', 'rear', 'aura', 'underglow', 'winEffect', 'glider'])
         && (m.roof == null || isValidShortId(m.roof, 64))
         && (m.rear == null || isValidShortId(m.rear, 64))
         && (m.aura == null || isValidShortId(m.aura, 64))
         && (m.underglow == null || isValidShortId(m.underglow, 64))
+        && (!('glider' in m) || m.glider == null || isValidShortId(m.glider, 64))
         && isValidShortId(m.winEffect, 64);
     }
 

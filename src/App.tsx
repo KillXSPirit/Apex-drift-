@@ -123,6 +123,7 @@ const INITIAL_HUD: HudSnapshot = {
     wheel: { ...DEFAULT_CONTROL_LAYOUT.wheel },
     ability: { ...DEFAULT_CONTROL_LAYOUT.ability },
     brake: { ...DEFAULT_CONTROL_LAYOUT.brake },
+    airGas: { ...DEFAULT_CONTROL_LAYOUT.airGas },
     dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
   },
   environment: { ...DEFAULT_ENVIRONMENT_SETTINGS },
@@ -219,6 +220,9 @@ export default function App() {
   const latestPerfRef = useRef<PerformanceSnapshot | null>(null);
   const boostFlashRef = useRef<HTMLDivElement | null>(null);
   const boostFlashAnimRef = useRef<Animation | null>(null);
+  const airGasBtnRef = useRef<HTMLButtonElement | null>(null);
+  const brakeLabelRef = useRef<HTMLSpanElement | null>(null);
+  const airUiCacheRef = useRef({ airborne: false, throttle: 0 });
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [trickBookOpen, setTrickBookOpen] = useState(false);
@@ -255,6 +259,24 @@ export default function App() {
       abilityRef.current?.updateTelemetry(t);
       driftScoreRef.current?.updateTelemetry(t);
       speedLinesRef.current?.updateTelemetry(t);
+      const inAir = t.airborne || t.skyFloating;
+      const airCache = airUiCacheRef.current;
+      if (inAir !== airCache.airborne || t.airThrottle !== airCache.throttle) {
+        airCache.airborne = inAir;
+        airCache.throttle = t.airThrottle;
+        if (airGasBtnRef.current) {
+          airGasBtnRef.current.style.opacity = inAir ? '1' : '0';
+          airGasBtnRef.current.style.pointerEvents = inAir ? 'auto' : 'none';
+          airGasBtnRef.current.style.transform = inAir
+            ? t.airThrottle === 1
+              ? 'scale(1.06)'
+              : 'scale(1)'
+            : 'scale(0.84) translateY(6px)';
+        }
+        if (brakeLabelRef.current) {
+          brakeLabelRef.current.textContent = inAir ? 'DROP' : 'BRAKE';
+        }
+      }
       const eng = engineRef.current;
       if (eng) minimapRef.current?.draw(eng.getMinimapSnapshot());
     };
@@ -593,6 +615,10 @@ export default function App() {
   const handleHandbrake = useCallback((active: boolean) => {
     engineRef.current?.setHandbrake(active);
   }, []);
+
+  const handleAirGas = useCallback((active: boolean) => {
+    engineRef.current?.setAirGas(active);
+  }, []);
   const handleBuySecretAbility = () =>
     engineRef.current?.buySecretAbility() ?? { ok: false, message: 'Still loading.' };
   const handleEquipSpecialAbility = (id: SpecialAbilityId) =>
@@ -806,20 +832,44 @@ export default function App() {
             />
           </div>
           <div className="flex flex-col items-center gap-1.5">
+            <div
+              style={{
+                transform: `translate3d(${hud.controlLayout.airGas.offsetX}px, ${hud.controlLayout.airGas.offsetY}px, 0) scale(${hud.controlLayout.airGas.scale})`,
+                transformOrigin: 'bottom center',
+              }}
+            >
+              <button
+                ref={airGasBtnRef}
+                type="button"
+                onPointerDown={() => handleAirGas(true)}
+                onPointerUp={() => handleAirGas(false)}
+                onPointerCancel={() => handleAirGas(false)}
+                onPointerLeave={() => handleAirGas(false)}
+                aria-label="Air Speed Surge"
+                style={{
+                  opacity: 0,
+                  pointerEvents: 'none',
+                  transform: 'scale(0.84) translateY(6px)',
+                }}
+                className="flex min-h-[28px] w-[66px] items-center justify-center rounded-xl bg-cyan-400/92 px-3 font-display text-[10px] font-extrabold tracking-widest text-slate-950 shadow-[0_0_16px_rgba(34,211,238,0.58)] transition duration-150 active:bg-cyan-300 sm:w-[76px]"
+              >
+                AIR +
+              </button>
+            </div>
             <button
               type="button"
               onPointerDown={() => handleHandbrake(true)}
               onPointerUp={() => handleHandbrake(false)}
               onPointerCancel={() => handleHandbrake(false)}
               onPointerLeave={() => handleHandbrake(false)}
-              aria-label="Handbrake"
+              aria-label="Handbrake or Air Drop"
               style={{
                 transform: `translate3d(${hud.controlLayout.brake.offsetX}px, ${hud.controlLayout.brake.offsetY}px, 0) scale(${hud.controlLayout.brake.scale})`,
                 transformOrigin: 'bottom center',
               }}
-              className="pointer-events-auto flex min-h-[30px] items-center justify-center rounded-xl bg-rose-500/80 px-3 font-display text-[10px] font-extrabold tracking-widest text-white shadow-lg ring-1 ring-rose-300/65 transition active:bg-rose-400"
+              className="pointer-events-auto flex min-h-[30px] w-[66px] items-center justify-center rounded-xl bg-rose-500/82 px-3 font-display text-[10px] font-extrabold tracking-widest text-white shadow-lg transition active:bg-rose-400 sm:w-[76px]"
             >
-              BRAKE
+              <span ref={brakeLabelRef}>BRAKE</span>
             </button>
             <div
               style={{

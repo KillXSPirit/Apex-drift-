@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildAccessoryRig, BuiltAccessoryRig } from './accessoryMesh';
+import { buildAccessoryRig, buildDefaultGliderRig, BuiltAccessoryRig } from './accessoryMesh';
 import { EquippedCosmetics, getAccessorySpec } from './cosmetics';
 import { CarCustomization, CarId } from './types';
 
@@ -28,6 +28,14 @@ export interface CarVisual {
   applyCosmetics: (cosmetics: EquippedCosmetics) => void;
   applyCustomization: (custom?: CarCustomization) => void;
   updateCosmetics: (dt: number, elapsed: number) => void;
+  updateGlider: (
+    shouldDeploy: boolean,
+    glideBank: number,
+    lift: number,
+    dt: number,
+    elapsed: number,
+    previewOpen?: boolean,
+  ) => void;
   rearWheelLocalOffset: number;
   rearWheelHalfTrack: number;
   dispose: () => void;
@@ -1313,8 +1321,19 @@ export function createLowPolyCar(
   rearCosmeticMount.scale.setScalar(1.06);
   bodyGroup.add(rearCosmeticMount);
 
-  const roofY = (isTruck ? 2.1 : isMagma ? 1.92 : isMuscle ? 1.58 : isFormula ? 1.22 : isOmega || isMonarch ? 1.50 : 1.44) / 1.42;
+  const roofWorldY = isTruck ? 2.1 : isMagma ? 1.92 : isMuscle ? 1.58 : isFormula ? 1.22 : isOmega || isMonarch ? 1.50 : 1.44;
+  const roofY = roofWorldY / 1.42;
+
+  // Deployable dorsal 3D glider mount above the roof/canopy
+  const gliderMount = new THREE.Group();
+  const gliderBaseY = roofWorldY + 0.34;
+  gliderMount.position.set(0, gliderBaseY, -0.18);
+  gliderMount.visible = false;
+  bodyGroup.add(gliderMount);
+
   const activeRigs: Array<{ rig: BuiltAccessoryRig; parent: THREE.Group }> = [];
+  let gliderRig: BuiltAccessoryRig | null = null;
+  let gliderDeploy = 0;
   let appliedCosmeticKey = '';
   let customGlowColor: number | null = null;
   const defaultGlowColor = underglowMat.color.getHex();
@@ -1328,11 +1347,20 @@ export function createLowPolyCar(
     activeRigs.length = 0;
   };
 
+  const clearGliderRig = () => {
+    if (gliderRig) {
+      gliderMount.remove(gliderRig.group);
+      gliderRig.dispose();
+      gliderRig = null;
+    }
+  };
+
   const applyCosmetics = (cosmetics: EquippedCosmetics) => {
-    const key = `${cosmetics.roof ?? ''}|${cosmetics.rear ?? ''}|${cosmetics.aura ?? ''}|${cosmetics.underglow ?? ''}`;
+    const key = `${cosmetics.roof ?? ''}|${cosmetics.rear ?? ''}|${cosmetics.aura ?? ''}|${cosmetics.underglow ?? ''}|${cosmetics.glider ?? ''}`;
     if (key === appliedCosmeticKey) return;
     appliedCosmeticKey = key;
     clearRigs();
+    clearGliderRig();
 
     const roofSpec = getAccessorySpec(cosmetics.roof);
     if (roofSpec) {
@@ -1357,6 +1385,10 @@ export function createLowPolyCar(
       activeRigs.push({ rig, parent: cosmeticMount });
     }
 
+    const gliderSpec = getAccessorySpec(cosmetics.glider);
+    gliderRig = gliderSpec ? buildAccessoryRig(gliderSpec, 0) : buildDefaultGliderRig(stripeHex);
+    gliderMount.add(gliderRig.group);
+
     const glowSpec = getAccessorySpec(cosmetics.underglow);
     if (glowSpec) {
       customGlowColor = glowSpec.primaryColor;
@@ -1370,6 +1402,10 @@ export function createLowPolyCar(
       underglowMesh.scale.set(1, 1, 1);
     }
   };
+
+  // Initialize stock aero glider immediately so non-customized cars also glide smoothly in mid-air
+  gliderRig = buildDefaultGliderRig(stripeHex);
+  gliderMount.add(gliderRig.group);
 
   const updateCosmetics = (dt: number, elapsed: number) => {
     if (bossActive) {
@@ -1385,6 +1421,45 @@ export function createLowPolyCar(
       }
       for (let j = 0; j < rig.pulsers.length; j++) {
         rig.pulsers[j].scale.setScalar(pulse);
+      }
+    }
+  };
+
+  const updateGlider = (
+    shouldDeploy: boolean,
+    glideBank: number,
+    lift: number,
+    dt: number,
+    elapsed: number,
+    previewOpen = false,
+  ) => {
+    const target = shouldDeploy ? (previewOpen ? 0.88 : 1.0) : 0;
+    gliderDeploy = THREE.MathUtils.damp(gliderDeploy, target, shouldDeploy ? 7.6 : 9.4, dt);
+    if (gliderDeploy <= 0.015) {
+      gliderMount.visible = false;
+      return;
+    }
+    gliderMount.visible = true;
+    const unfoldX = 0.14 + 0.86 * gliderDeploy;
+    const unfoldY = 0.24 + 0.76 * gliderDeploy;
+    const unfoldZ = 0.34 + 0.66 * gliderDeploy;
+    gliderMount.scale.set(unfoldX, unfoldY, unfoldZ);
+
+    const floatBob = Math.sin(elapsed * 4.4) * 0.055 * gliderDeploy;
+    gliderMount.position.set(0, gliderBaseY + 0.26 * gliderDeploy + floatBob, -0.18);
+    gliderMount.rotation.set(
+      THREE.MathUtils.clamp((lift - 0.5) * 0.16, -0.14, 0.18) * gliderDeploy,
+      0,
+      glideBank * 0.42 * gliderDeploy,
+    );
+
+    if (gliderRig) {
+      const pulse = 0.94 + Math.sin(elapsed * 6.5) * 0.10;
+      for (let i = 0; i < gliderRig.orbiters.length; i++) {
+        gliderRig.orbiters[i].rotation.y += dt * 3.0;
+      }
+      for (let i = 0; i < gliderRig.pulsers.length; i++) {
+        gliderRig.pulsers[i].scale.setScalar(pulse);
       }
     }
   };
@@ -1416,10 +1491,12 @@ export function createLowPolyCar(
     applyCosmetics,
     applyCustomization,
     updateCosmetics,
+    updateGlider,
     rearWheelLocalOffset: wheelZRear,
     rearWheelHalfTrack: halfTrack,
     dispose: () => {
       clearRigs();
+      clearGliderRig();
       disposables.forEach((d) => d.dispose());
     },
   };

@@ -1,7 +1,7 @@
 import type { PlayerTitleId } from './types';
 
 export type CosmeticRarity = 'common' | 'turbo' | 'plasma' | 'mythic' | 'celestial';
-export type AccessorySlot = 'roof' | 'rear' | 'aura' | 'underglow';
+export type AccessorySlot = 'roof' | 'rear' | 'aura' | 'underglow' | 'glider';
 
 export interface RarityMeta {
   id: CosmeticRarity;
@@ -101,6 +101,7 @@ export type AccessoryShape =
   | 'antlers'
   | 'helmet'
   | 'matrix-rig'
+  | 'laurel-crown'
   // Rear shapes
   | 'gt-wing'
   | 'dual-wing'
@@ -112,6 +113,9 @@ export type AccessoryShape =
   | 'demon-wings'
   | 'star-ring'
   | 'turbine'
+  | 'sovereign-wings'
+  | 'holo-wings'
+  | 'trophy-wings'
   // Aura shapes
   | 'ring-orbit'
   | 'helix'
@@ -121,8 +125,20 @@ export type AccessoryShape =
   | 'prism-shards'
   | 'matrix-grid'
   | 'sovereign-sun'
+  | 'champion-ring'
   // Underglow shapes
-  | 'glow-bar';
+  | 'glow-bar'
+  // Glider shapes
+  | 'glider-delta'
+  | 'glider-jet'
+  | 'glider-cyber'
+  | 'glider-phoenix'
+  | 'glider-halo'
+  | 'glider-monarch'
+  | 'glider-dev'
+  | 'glider-champion'
+  | 'glider-drift'
+  | 'glider-seraph';
 
 export interface AccessorySpec {
   id: string;
@@ -152,6 +168,7 @@ export interface EquippedCosmetics {
   rear: string | null;
   aura: string | null;
   underglow: string | null;
+  glider: string | null;
   winEffect: string | null;
 }
 
@@ -160,6 +177,7 @@ export const DEFAULT_EQUIPPED_COSMETICS: EquippedCosmetics = {
   rear: null,
   aura: null,
   underglow: null,
+  glider: null,
   winEffect: 'win-confetti-pop',
 };
 
@@ -231,15 +249,62 @@ export const ACCESSORY_CATALOG: ReadonlyArray<AccessorySpec> = [
   { id: 'glow-inferno', name: 'Magma Core Glow', slot: 'underglow', rarity: 'mythic', shape: 'glow-bar', primaryColor: 0xf97316, secondaryColor: 0xfde047, accentHex: '#fb923c' },
   { id: 'glow-gold', name: 'Celestial Gold Glow', slot: 'underglow', rarity: 'celestial', shape: 'glow-bar', primaryColor: 0xfde047, secondaryColor: 0xffffff, accentHex: '#fde047' },
 
-  // === EXCLUSIVE TITLE COSMETICS (unlocked automatically by title codes — NOT in crates/shop!) ===
+  // === GLIDERS (10 crate + 2 exclusive) ===
+  { id: 'glider-sky-wing', name: 'Skyline Delta', slot: 'glider', rarity: 'common', shape: 'glider-delta', primaryColor: 0x38bdf8, secondaryColor: 0xf8fafc, accentHex: '#38bdf8' },
+  { id: 'glider-slate-kite', name: 'Carbon Aero Kite', slot: 'glider', rarity: 'common', shape: 'glider-delta', primaryColor: 0x475569, secondaryColor: 0xfacc15, accentHex: '#94a3b8' },
+  { id: 'glider-cyan-jet', name: 'Turbo Jet-Wing', slot: 'glider', rarity: 'turbo', shape: 'glider-jet', primaryColor: 0x06b6d4, secondaryColor: 0xe0f2fe, accentHex: '#22d3ee' },
+  { id: 'glider-cobalt-foil', name: 'Cobalt Hydrofoil', slot: 'glider', rarity: 'turbo', shape: 'glider-jet', primaryColor: 0x2563eb, secondaryColor: 0x67e8f9, accentHex: '#60a5fa' },
+  { id: 'glider-cyber-prism', name: 'Neon Cyber Glider', slot: 'glider', rarity: 'plasma', shape: 'glider-cyber', primaryColor: 0xa855f7, secondaryColor: 0x22d3ee, accentHex: '#c084fc' },
+  { id: 'glider-sakura-wing', name: 'Sakura Holo-Wing', slot: 'glider', rarity: 'plasma', shape: 'glider-cyber', primaryColor: 0xf472b6, secondaryColor: 0xfde047, accentHex: '#f472b6' },
+  { id: 'glider-phoenix-flare', name: 'Solar Phoenix Wings', slot: 'glider', rarity: 'mythic', shape: 'glider-phoenix', primaryColor: 0xf97316, secondaryColor: 0xfde047, accentHex: '#fb923c' },
+  { id: 'glider-emerald-vortex', name: 'Vortex Valkyrie', slot: 'glider', rarity: 'mythic', shape: 'glider-phoenix', primaryColor: 0x10b981, secondaryColor: 0x67e8f9, accentHex: '#34d399' },
+  { id: 'glider-celestial-seraph', name: 'Celestial Halo Glider', slot: 'glider', rarity: 'celestial', shape: 'glider-halo', primaryColor: 0xfde047, secondaryColor: 0xffffff, accentHex: '#fde047' },
+  { id: 'glider-omega-nova', name: 'Omega Star-Wing', slot: 'glider', rarity: 'celestial', shape: 'glider-halo', primaryColor: 0xfde047, secondaryColor: 0x38bdf8, accentHex: '#fde047' },
+
+  // === EXCLUSIVE TITLE COSMETICS (unlocked automatically by titles/codes — NOT in crates/shop!) ===
+  // OWNER — Full 5-slot Imperial Sovereign Celestial Set
   { id: 'title-owner-crown', name: 'Apex Sovereign Crown', slot: 'roof', rarity: 'celestial', shape: 'crown', primaryColor: 0xfde047, secondaryColor: 0xf59e0b, accentHex: '#fde047', titleExclusive: 'owner' },
+  { id: 'title-owner-wings', name: 'Imperial Sovereign Wings', slot: 'rear', rarity: 'celestial', shape: 'sovereign-wings', primaryColor: 0xfde047, secondaryColor: 0xf59e0b, accentHex: '#fde047', titleExclusive: 'owner' },
   { id: 'title-owner-aura', name: 'Sovereign Gold Aura', slot: 'aura', rarity: 'celestial', shape: 'sovereign-sun', primaryColor: 0xfde047, secondaryColor: 0xf97316, accentHex: '#fde047', titleExclusive: 'owner' },
+  { id: 'title-owner-glow', name: 'Imperial Gold Glow', slot: 'underglow', rarity: 'celestial', shape: 'glow-bar', primaryColor: 0xfde047, secondaryColor: 0xf59e0b, accentHex: '#fde047', titleExclusive: 'owner' },
+  { id: 'title-owner-glider', name: 'Sovereign Crown Glider', slot: 'glider', rarity: 'celestial', shape: 'glider-monarch', primaryColor: 0xfde047, secondaryColor: 0xffffff, accentHex: '#fde047', titleExclusive: 'owner' },
+
+  // DEVELOPER — Full 5-slot Architect Matrix Celestial Set
   { id: 'title-dev-rig', name: 'Architect Matrix Rig', slot: 'roof', rarity: 'celestial', shape: 'matrix-rig', primaryColor: 0x22d3ee, secondaryColor: 0x67e8f9, accentHex: '#67e8f9', titleExclusive: 'developer' },
+  { id: 'title-dev-wings', name: 'Cyber Architect Wings', slot: 'rear', rarity: 'celestial', shape: 'holo-wings', primaryColor: 0x22d3ee, secondaryColor: 0xc084fc, accentHex: '#67e8f9', titleExclusive: 'developer' },
   { id: 'title-dev-aura', name: 'Cyber Matrix Aura', slot: 'aura', rarity: 'celestial', shape: 'matrix-grid', primaryColor: 0x22d3ee, secondaryColor: 0xa855f7, accentHex: '#67e8f9', titleExclusive: 'developer' },
+  { id: 'title-dev-glow', name: 'Matrix Cyan Glow', slot: 'underglow', rarity: 'celestial', shape: 'glow-bar', primaryColor: 0x22d3ee, secondaryColor: 0xc084fc, accentHex: '#67e8f9', titleExclusive: 'developer' },
+  { id: 'title-dev-glider', name: 'Architect Code-Glider', slot: 'glider', rarity: 'celestial', shape: 'glider-dev', primaryColor: 0x22d3ee, secondaryColor: 0xc084fc, accentHex: '#67e8f9', titleExclusive: 'developer' },
+
+  // CHAMPION (Lv. 8) — Full 5-slot Golden Victory Set
+  { id: 'title-champion-laurel', name: 'Champion Laurel Crown', slot: 'roof', rarity: 'mythic', shape: 'laurel-crown', primaryColor: 0xfbbf24, secondaryColor: 0xfef08a, accentHex: '#fbbf24', titleExclusive: 'champion' },
+  { id: 'title-champion-wings', name: 'Champion Victory Wings', slot: 'rear', rarity: 'mythic', shape: 'trophy-wings', primaryColor: 0xfbbf24, secondaryColor: 0xf43f5e, accentHex: '#fbbf24', titleExclusive: 'champion' },
+  { id: 'title-champion-aura', name: 'Champion Glory Aura', slot: 'aura', rarity: 'mythic', shape: 'champion-ring', primaryColor: 0xfbbf24, secondaryColor: 0xffffff, accentHex: '#fbbf24', titleExclusive: 'champion' },
+  { id: 'title-champion-glow', name: 'Champion Amber Glow', slot: 'underglow', rarity: 'mythic', shape: 'glow-bar', primaryColor: 0xfbbf24, secondaryColor: 0xf43f5e, accentHex: '#fbbf24', titleExclusive: 'champion' },
+  { id: 'title-champion-glider', name: 'Champion Valkyrie Glider', slot: 'glider', rarity: 'mythic', shape: 'glider-champion', primaryColor: 0xfbbf24, secondaryColor: 0xf43f5e, accentHex: '#fbbf24', titleExclusive: 'champion' },
+
+  // LEVEL TITLES — Street Racer (Lv. 2) & Track Ace (Lv. 4)
+  { id: 'title-street-fin', name: 'Street Nitro Fin', slot: 'roof', rarity: 'turbo', shape: 'fin', primaryColor: 0x38bdf8, secondaryColor: 0xe0f2fe, accentHex: '#38bdf8', titleExclusive: 'street-racer' },
+  { id: 'title-street-glider', name: 'Street Turbo Glider', slot: 'glider', rarity: 'turbo', shape: 'glider-jet', primaryColor: 0x0ea5e9, secondaryColor: 0x7dd3fc, accentHex: '#38bdf8', titleExclusive: 'street-racer' },
+  { id: 'title-ace-wing', name: 'Emerald Ace Wing', slot: 'rear', rarity: 'turbo', shape: 'dual-wing', primaryColor: 0x10b981, secondaryColor: 0xa7f3d0, accentHex: '#4ade80', titleExclusive: 'track-ace' },
+  { id: 'title-ace-glider', name: 'Emerald Aero Glider', slot: 'glider', rarity: 'turbo', shape: 'glider-delta', primaryColor: 0x10b981, secondaryColor: 0x67e8f9, accentHex: '#4ade80', titleExclusive: 'track-ace' },
+
+  // CODE TITLES — Each grants a signature set + custom glider!
+  { id: 'title-driftking-horns', name: 'Drift King Horns', slot: 'roof', rarity: 'mythic', shape: 'horns', primaryColor: 0xf97316, secondaryColor: 0xfde047, accentHex: '#fb923c', titleExclusive: 'drift-king' },
   { id: 'title-driftking-aura', name: 'Drift King Flame Ring', slot: 'aura', rarity: 'mythic', shape: 'flame-ring', primaryColor: 0xf97316, secondaryColor: 0xfacc15, accentHex: '#fb923c', titleExclusive: 'drift-king' },
+  { id: 'title-driftking-glider', name: 'Drift King Blaze Glider', slot: 'glider', rarity: 'mythic', shape: 'glider-drift', primaryColor: 0xf97316, secondaryColor: 0xfde047, accentHex: '#fb923c', titleExclusive: 'drift-king' },
+
+  { id: 'title-glitch-wings', name: 'Glitch Katana Blades', slot: 'rear', rarity: 'mythic', shape: 'katana-wing', primaryColor: 0xc084fc, secondaryColor: 0x22d3ee, accentHex: '#d8b4fe', titleExclusive: 'glitch-master' },
   { id: 'title-glitch-aura', name: 'Glitch Master Prism', slot: 'aura', rarity: 'mythic', shape: 'prism-shards', primaryColor: 0xc084fc, secondaryColor: 0x22d3ee, accentHex: '#d8b4fe', titleExclusive: 'glitch-master' },
+  { id: 'title-glitch-glider', name: 'Glitch Rift Glider', slot: 'glider', rarity: 'mythic', shape: 'glider-cyber', primaryColor: 0xa855f7, secondaryColor: 0x22d3ee, accentHex: '#d8b4fe', titleExclusive: 'glitch-master' },
+
+  { id: 'title-skylegend-halo', name: 'Rosegold Seraph Halo', slot: 'roof', rarity: 'mythic', shape: 'halo', primaryColor: 0xf472b6, secondaryColor: 0xfef08a, accentHex: '#fbcfe8', titleExclusive: 'sky-legend' },
   { id: 'title-skylegend-wings', name: 'Sky Legend Seraph Wings', slot: 'rear', rarity: 'mythic', shape: 'angel-wings', primaryColor: 0xf472b6, secondaryColor: 0xfef08a, accentHex: '#fbcfe8', titleExclusive: 'sky-legend' },
+  { id: 'title-skylegend-glider', name: 'Seraph Star Glider', slot: 'glider', rarity: 'mythic', shape: 'glider-seraph', primaryColor: 0xf472b6, secondaryColor: 0xfef9c3, accentHex: '#fbcfe8', titleExclusive: 'sky-legend' },
+
+  { id: 'title-apexpro-wing', name: 'Apex Turbine Wing', slot: 'rear', rarity: 'plasma', shape: 'turbine', primaryColor: 0x34d399, secondaryColor: 0x38bdf8, accentHex: '#6ee7b7', titleExclusive: 'apex-pro' },
   { id: 'title-apexpro-aura', name: 'Apex Pro Hyper Helix', slot: 'aura', rarity: 'plasma', shape: 'helix', primaryColor: 0x34d399, secondaryColor: 0x38bdf8, accentHex: '#6ee7b7', titleExclusive: 'apex-pro' },
+  { id: 'title-apexpro-glider', name: 'Apex Turbo-Jet Glider', slot: 'glider', rarity: 'plasma', shape: 'glider-jet', primaryColor: 0x10b981, secondaryColor: 0x38bdf8, accentHex: '#6ee7b7', titleExclusive: 'apex-pro' },
 ];
 
 export const WIN_EFFECT_CATALOG: ReadonlyArray<WinEffectSpec> = [

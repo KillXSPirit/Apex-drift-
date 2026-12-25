@@ -657,6 +657,63 @@ export class SoundEngine {
     o.stop(now + 0.44);
   }
 
+  public playTrimLaunch(chain = 1, isPro = false): void {
+    if (!this.ctx || !this.sfxOut || this.muted) return;
+    const now = this.ctx.currentTime;
+    const pitchMult = Math.pow(1.09, Math.min(7, Math.max(0, chain - 1)));
+    // Punchy upward rebound whoosh
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = isPro ? 'sawtooth' : 'sine';
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(1400 * pitchMult, now);
+    o.frequency.setValueAtTime(210 * pitchMult, now);
+    o.frequency.exponentialRampToValueAtTime((isPro ? 1480 : 1220) * pitchMult, now + 0.28);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(isPro ? 0.22 : 0.2, now + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    o.connect(filt);
+    filt.connect(g);
+    g.connect(this.sfxOut);
+    o.start(now);
+    o.stop(now + 0.38);
+
+    // Ascending Evade chain chime shimmer
+    const chimeNotes = isPro ? [659.25, 987.77, 1318.5] : [587.33, 880.0];
+    chimeNotes.forEach((f, idx) => {
+      if (!this.ctx || !this.sfxOut) return;
+      const co = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      co.type = 'triangle';
+      const t = now + idx * 0.04;
+      co.frequency.setValueAtTime(f * pitchMult, t);
+      cg.gain.setValueAtTime(0.001, t);
+      cg.gain.linearRampToValueAtTime(0.14, t + 0.012);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      co.connect(cg);
+      cg.connect(this.sfxOut);
+      co.start(t);
+      co.stop(t + 0.3);
+    });
+  }
+
+  public playTrimSlam(): void {
+    if (!this.ctx || !this.sfxOut || this.muted) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(520, now);
+    o.frequency.exponentialRampToValueAtTime(92, now + 0.22);
+    g.gain.setValueAtTime(0.28, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    o.connect(g);
+    g.connect(this.sfxOut);
+    o.start(now);
+    o.stop(now + 0.27);
+  }
+
   public playPhaseBlink(): void {
     if (!this.ctx || !this.sfxOut || this.muted) return;
     const now = this.ctx.currentTime;

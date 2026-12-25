@@ -36,6 +36,7 @@ import {
 import {
   CarId,
   getCarSpec,
+  getPlayerTitle,
   SECRET_ABILITY_PRICE,
   SPECIAL_ABILITIES,
   SpecialAbilityId,
@@ -489,7 +490,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         Accessory Crate
                       </h3>
                       <p className="mt-1 text-xs font-medium text-slate-300">
-                        Roof gears, wings, glowing auras &amp; neon underglows. Duplicates refund coins.
+                        Roof gears, wings, gliders, glowing auras &amp; neon underglows. Duplicates refund coins.
                       </p>
                     </div>
 
@@ -938,13 +939,53 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           {tab === 'abilities' && (
             <div className="flex flex-col gap-3.5">
               {/* Car Default Ability */}
-              <div className="flex flex-col items-stretch justify-between gap-3 rounded-2xl bg-slate-900/90 p-4 ring-1 ring-white/15 sm:flex-row sm:items-center">
-                <div className="min-w-0">
-                  <div
-                    className="text-[11px] font-extrabold uppercase tracking-wider"
-                    style={{ color: carSpec.ability.colorHex }}
-                  >
-                    {carSpec.name} · Cooldown {carSpec.ability.cooldownSec}s
+              <div
+                className="relative flex flex-col items-stretch justify-between gap-3.5 overflow-hidden rounded-3xl bg-slate-900/92 p-4 ring-1 sm:flex-row sm:items-center"
+                style={{
+                  borderColor: `${carSpec.ability.colorHex}55`,
+                  boxShadow: `0 0 24px ${carSpec.ability.colorHex}22`,
+                }}
+              >
+                <div
+                  className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full ring-2 sm:h-24 sm:w-24"
+                  style={{ borderColor: carSpec.ability.colorHex }}
+                >
+                  <img
+                    src={
+                      carSpec.ability.id === 'sovereign-overdrive' || carSpec.ability.id === 'royal-judgment'
+                        ? SHOP_ART.abilityOwner
+                        : carSpec.ability.id === 'torque-shove' ||
+                            carSpec.ability.id === 'bumper-guard' ||
+                            carSpec.ability.id === 'surge-pulse' ||
+                            carSpec.ability.id === 'apex-nova'
+                          ? SHOP_ART.abilityImpact
+                          : carSpec.ability.id === 'star-blink' ||
+                              carSpec.ability.id === 'micro-slip' ||
+                              carSpec.ability.id === 'warp-surge' ||
+                              carSpec.ability.id === 'time-slip'
+                            ? SHOP_ART.abilityPhase
+                            : carSpec.ability.id === 'volt-regen' || carSpec.ability.id === 'magnet-pull'
+                              ? SHOP_ART.abilityEnergy
+                              : SHOP_ART.abilityKinetic
+                    }
+                    alt={carSpec.ability.name}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="text-[11px] font-extrabold uppercase tracking-wider"
+                      style={{ color: carSpec.ability.colorHex }}
+                    >
+                      {carSpec.name} · Cooldown {carSpec.ability.cooldownSec}s
+                    </span>
+                    {carSpec.trimBonus && (
+                      <span className="rounded bg-cyan-400/18 px-1.5 py-0.5 font-display text-[9px] font-extrabold tracking-wider text-cyan-300 ring-1 ring-cyan-400/45">
+                        {carSpec.trimBonus.label}
+                      </span>
+                    )}
                   </div>
                   <h3 className="mt-0.5 font-display text-lg font-extrabold text-white">
                     {carSpec.ability.name}
@@ -1054,8 +1095,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           {/* ============== LOADOUT / INVENTORY TAB ============== */}
           {tab === 'loadout' && (
             <div className="animate-fade-in flex flex-col gap-3">
-              <div className="grid grid-cols-5 gap-1.5">
-                {(['roof', 'rear', 'aura', 'underglow', 'win'] as Array<AccessorySlot | 'win'>).map((s) => {
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                {(['roof', 'rear', 'aura', 'underglow', 'glider', 'win'] as Array<AccessorySlot | 'win'>).map((s) => {
                   const count =
                     s === 'win'
                       ? ownedWinEffectIds.length
@@ -1209,7 +1250,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         <div className="min-w-0 flex-1">
                           <div className="text-[10px] font-extrabold uppercase" style={{ color: meta.colorHex }}>
                             {meta.label}
-                            {acc.titleExclusive ? ' · Title' : ''}
+                            {acc.titleExclusive ? (
+                              <span style={{ color: getPlayerTitle(acc.titleExclusive).colorHex }}>
+                                {` · ${getPlayerTitle(acc.titleExclusive).label}`}
+                              </span>
+                            ) : null}
                           </div>
                           <p className="truncate font-display text-sm font-extrabold">{acc.name}</p>
                         </div>

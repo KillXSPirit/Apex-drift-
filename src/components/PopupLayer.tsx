@@ -90,15 +90,21 @@ export const PopupLayer = React.memo(
               ref={(node) => {
                 labelRefs.current[i] = node;
               }}
-              className="font-display text-3xl font-extrabold tracking-wide text-orange-300 sm:text-4xl"
-              style={{ textShadow: '0 4px 18px rgba(15,23,42,0.85)' }}
+              className="font-display text-3xl font-extrabold tracking-wide text-orange-300 sm:text-[42px]"
+              style={{
+                textShadow:
+                  '0 3px 0 rgba(2,6,23,0.9), 0 6px 22px rgba(2,6,23,0.92), 0 0 18px rgba(255,255,255,0.16)',
+              }}
             />
             <span
               ref={(node) => {
                 subRefs.current[i] = node;
               }}
-              className="mt-0.5 text-xs font-bold tracking-wider text-white uppercase"
-              style={{ textShadow: '0 2px 8px rgba(15,23,42,0.9)', display: 'none' }}
+              className="mt-1 text-[11px] font-extrabold tracking-[0.22em] text-white uppercase"
+              style={{
+                textShadow: '0 2px 10px rgba(2,6,23,0.98), 0 1px 0 rgba(2,6,23,0.95)',
+                display: 'none',
+              }}
             />
           </div>
         ))}

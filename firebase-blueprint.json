@@ -72,7 +72,7 @@
         },
         "equippedCosmetics": {
           "type": "object",
-          "description": "Map of equipped cosmetic IDs for roof, rear, aura, underglow, and winEffect."
+          "description": "Map of equipped cosmetic IDs for roof, rear, aura, underglow, glider, and winEffect."
         },
         "unlockedSpecialAbilities": {
           "type": "array",

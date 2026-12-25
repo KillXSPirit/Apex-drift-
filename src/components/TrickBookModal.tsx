@@ -340,6 +340,29 @@ const GuidePreviewStage: React.FC<{ entry: GuideEntry }> = ({ entry }) => {
       }
       break;
     }
+    case 'ramp-trim': {
+      showRamp = true;
+      if (p < 0.36) {
+        const d = p / 0.36;
+        carX = 16 + d * 56;
+        carY = 22 + d * d * 52;
+        carRot = 18 - d * 14;
+        wheelDeg = 0;
+        cueLabel = 'DROP TO RAMP';
+      } else {
+        const u = (p - 0.36) / 0.64;
+        carX = 72 + u * 124;
+        carY = 74 - Math.sin(u * Math.PI * 0.85) * 58;
+        carRot = -24 + u * 28;
+        wheelDeg = u < 0.35 ? 18 : 0;
+        carColor = '#fb923c';
+        cueLabel = u < 0.65 ? 'RAMP TRIM!' : '+40 COINS!';
+        showRing = true;
+        ringR = 12 + u * 38;
+        ringOpacity = Math.max(0, 1 - u * 0.9);
+      }
+      break;
+    }
   }
 
   return (

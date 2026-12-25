@@ -9,7 +9,7 @@ interface ControlsLayoutEditorProps {
   onDone: () => void;
 }
 
-type DragTarget = 'wheel' | 'ability' | 'brake' | 'dash';
+type DragTarget = 'wheel' | 'ability' | 'brake' | 'airGas' | 'dash';
 
 export const ControlsLayoutEditor: React.FC<ControlsLayoutEditorProps> = ({
   layout,
@@ -135,6 +135,7 @@ export const ControlsLayoutEditor: React.FC<ControlsLayoutEditorProps> = ({
                   wheel: { ...DEFAULT_CONTROL_LAYOUT.wheel },
                   ability: { ...DEFAULT_CONTROL_LAYOUT.ability },
                   brake: { ...DEFAULT_CONTROL_LAYOUT.brake },
+                  airGas: { ...DEFAULT_CONTROL_LAYOUT.airGas },
                   dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
                 });
               }}
@@ -162,12 +163,13 @@ export const ControlsLayoutEditor: React.FC<ControlsLayoutEditorProps> = ({
           </div>
         </div>
 
-        {/* Compact 2×2 Scale Sliders */}
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-white/10 pt-2.5">
+        {/* Compact Scale Sliders */}
+        <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-white/10 pt-2.5 sm:grid-cols-5">
           {([
             ['wheel', 'Wheel', '#38bdf8'],
-            ['ability', 'Ability', '#fb923c'],
+            ['airGas', 'AIR +', '#22d3ee'],
             ['brake', 'Brake', '#fb7185'],
+            ['ability', 'Ability', '#fb923c'],
             ['dash', 'MPH Dash', '#4ade80'],
           ] as Array<[DragTarget, string, string]>).map(([key, label, color]) => (
             <div key={key} className="flex flex-col gap-1">
@@ -209,14 +211,27 @@ export const ControlsLayoutEditor: React.FC<ControlsLayoutEditorProps> = ({
           <span className="text-[9px] font-bold opacity-85">DRAG</span>
         </div>
 
-        {/* 2. CENTER: Brake stacked over circular Ability */}
+        {/* 2. CENTER: Air + stacked over Brake stacked over circular Ability */}
         <div className="flex flex-col items-center gap-1.5">
+          <div
+            onPointerDown={startDrag('airGas')}
+            onPointerMove={onDragMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            className="flex min-h-[28px] w-[66px] cursor-grab touch-none flex-col items-center justify-center rounded-xl bg-cyan-400/90 text-slate-950 shadow-[0_0_16px_rgba(34,211,238,0.55)] active:cursor-grabbing sm:w-[76px]"
+            style={{
+              transform: `translate3d(${layout.airGas.offsetX}px, ${layout.airGas.offsetY}px, 0) scale(${layout.airGas.scale})`,
+              transformOrigin: 'bottom center',
+            }}
+          >
+            <span className="font-display text-[10px] font-extrabold leading-none tracking-widest">AIR +</span>
+          </div>
           <div
             onPointerDown={startDrag('brake')}
             onPointerMove={onDragMove}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
-            className="flex min-h-[30px] w-[66px] cursor-grab touch-none flex-col items-center justify-center rounded-xl bg-rose-500/65 text-white ring-2 ring-rose-300 shadow-lg active:cursor-grabbing sm:w-[76px]"
+            className="flex min-h-[30px] w-[66px] cursor-grab touch-none flex-col items-center justify-center rounded-xl bg-rose-500/80 text-white shadow-lg active:cursor-grabbing sm:w-[76px]"
             style={{
               transform: `translate3d(${layout.brake.offsetX}px, ${layout.brake.offsetY}px, 0) scale(${layout.brake.scale})`,
               transformOrigin: 'bottom center',

@@ -79,6 +79,7 @@ export const VictoryPodium: React.FC<VictoryPodiumProps> = ({
         equippedCosmetics.rear,
         equippedCosmetics.aura,
         equippedCosmetics.underglow,
+        equippedCosmetics.glider,
       ]
         .map((id) => getAccessorySpec(id))
         .filter((a): a is NonNullable<typeof a> => a !== null),

@@ -128,6 +128,12 @@ interface CarState {
   skyFloatLift: number;
   wasOnRamp: boolean;
   lastRampSpeedY: number;
+  trimCooldown: number;
+  trimChain: number;
+  trimChainTimer: number;
+  trimBoostTimer: number;
+  trimPrimeTimer: number;
+  airPeakHeight: number;
   wheelSpin: number;
   bodyRoll: number;
   bodyPitch: number;
@@ -250,11 +256,15 @@ export class HyperDriftEngine {
   private keysRight = false;
   private handbrakeTouch = false;
   private handbrakeKey = false;
+  private airGasTouch = false;
+  private keysUp = false;
+  private keysDown = false;
 
   // Trick & speedrunner glitch trackers
   private lastBoostDir = 0;        // -1 left or +1 right
   private hyperSnapWindowTimer = 0;// 0.25s window after boost release
   private curbLaunchCooldown = 0;
+  private skyBorderCooldown = 0;
   private driftCombo = 0;
   private comboTimer = 0;
   private justLandedTimer = 0;
@@ -383,6 +393,7 @@ export class HyperDriftEngine {
     haptics.setSettings(this.getHaptics());
     this.sound.setAudioSettings(this.getAudio());
     this.unlockEligibleLevelTitles(false);
+    this.ensureEquippedTitleSet();
     this.applyPrivilegedTitleRewards(false);
     this.garageCarId = this.save.equippedCarId;
 
@@ -404,7 +415,7 @@ export class HyperDriftEngine {
     const initTheme = getLevelTheme(this.save.selectedWorldId, this.save.level);
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(initTheme.skyMid);
-    this.scene.fog = new THREE.FogExp2(initTheme.fogColor, initTheme.fogDensity);
+    this.scene.fog = new THREE.FogExp2(initTheme.fogColor, initTheme.fogDensity * 0.72);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -412,7 +423,7 @@ export class HyperDriftEngine {
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(62, w / Math.max(1, h), 0.5, 2100);
+    this.camera = new THREE.PerspectiveCamera(62, w / Math.max(1, h), 0.5, 4200);
 
     this.hemiLight = new THREE.HemisphereLight(0xbfe8ff, 0xfde68a, 0.94);
     this.scene.add(this.hemiLight);
@@ -665,6 +676,12 @@ export class HyperDriftEngine {
       skyFloatLift: 0,
       wasOnRamp: false,
       lastRampSpeedY: 0,
+      trimCooldown: 0,
+      trimChain: 0,
+      trimChainTimer: 0,
+      trimBoostTimer: 0,
+      trimPrimeTimer: 0,
+      airPeakHeight: 0,
       wheelSpin: 0,
       bodyRoll: 0,
       bodyPitch: 0,
@@ -729,6 +746,12 @@ export class HyperDriftEngine {
         skyFloatLift: 0,
         wasOnRamp: false,
         lastRampSpeedY: 0,
+        trimCooldown: 0,
+        trimChain: 0,
+        trimChainTimer: 0,
+        trimBoostTimer: 0,
+        trimPrimeTimer: 0,
+        airPeakHeight: 0,
         wheelSpin: 0,
         bodyRoll: 0,
         bodyPitch: 0,
@@ -817,6 +840,12 @@ export class HyperDriftEngine {
       car.skyFloatLift = 0;
       car.wasOnRamp = false;
       car.lastRampSpeedY = 0;
+      car.trimCooldown = 0;
+      car.trimChain = 0;
+      car.trimChainTimer = 0;
+      car.trimBoostTimer = 0;
+      car.trimPrimeTimer = 0;
+      car.airPeakHeight = 0;
       car.bodyRoll = 0;
       car.bodyPitch = 0;
       car.squashY = 1;
@@ -871,9 +900,9 @@ export class HyperDriftEngine {
       const fogHex = isRain ? 0x0f172a : 0x0c1428;
       if (this.scene.fog instanceof THREE.FogExp2) {
         this.scene.fog.color.setHex(fogHex);
-        this.scene.fog.density = isRain ? 0.0029 : 0.0022;
+        this.scene.fog.density = isRain ? 0.0021 : 0.0016;
       } else {
-        this.scene.fog = new THREE.FogExp2(fogHex, 0.0022);
+        this.scene.fog = new THREE.FogExp2(fogHex, 0.0016);
       }
       this.hemiLight.color.setHex(0x64748b);
       this.hemiLight.groundColor.setHex(0x0f172a);
@@ -889,9 +918,9 @@ export class HyperDriftEngine {
       const fogHex = isRain ? 0x7c2d12 : 0xfdba74;
       if (this.scene.fog instanceof THREE.FogExp2) {
         this.scene.fog.color.setHex(fogHex);
-        this.scene.fog.density = isRain ? 0.0026 : 0.0019;
+        this.scene.fog.density = isRain ? 0.0019 : 0.00135;
       } else {
-        this.scene.fog = new THREE.FogExp2(fogHex, 0.0019);
+        this.scene.fog = new THREE.FogExp2(fogHex, 0.00135);
       }
       this.hemiLight.color.setHex(0xfed7aa);
       this.hemiLight.groundColor.setHex(0x7c2d12);
@@ -907,9 +936,9 @@ export class HyperDriftEngine {
     this.scene.background = new THREE.Color(bgHex);
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.setHex(fogHex);
-      this.scene.fog.density = isRain ? 0.0028 : theme.fogDensity;
+      this.scene.fog.density = isRain ? 0.0021 : theme.fogDensity * 0.72;
     } else {
-      this.scene.fog = new THREE.FogExp2(fogHex, theme.fogDensity);
+      this.scene.fog = new THREE.FogExp2(fogHex, theme.fogDensity * 0.72);
     }
     this.hemiLight.color.setHex(isRain ? 0x94a3b8 : theme.hemiSky);
     this.hemiLight.groundColor.setHex(isRain ? 0x334155 : theme.hemiGround);
@@ -926,11 +955,36 @@ export class HyperDriftEngine {
       if (t.unlockLevel !== undefined && this.save.level >= t.unlockLevel && !set.has(t.id)) {
         set.add(t.id);
         changed = true;
+        this.grantTitleCosmetics(t.id, t.id === 'champion');
       }
     }
     if (changed) {
       this.save.unlockedTitleIds = Array.from(set);
       if (saveNow) persistSaveData(this.save);
+    }
+  }
+
+  /** Ensure returning Owners, Developers, Champions & title holders immediately wear newly added set pieces */
+  private ensureEquippedTitleSet(): void {
+    const exclusives = getTitleExclusiveAccessories(this.save.equippedTitleId);
+    if (exclusives.length === 0) return;
+    const owned = new Set<string>(this.save.ownedAccessoryIds);
+    const eq = { ...this.save.equippedCosmetics };
+    let changed = false;
+    for (const acc of exclusives) {
+      if (!owned.has(acc.id)) {
+        owned.add(acc.id);
+        changed = true;
+      }
+      if (!eq[acc.slot]) {
+        eq[acc.slot] = acc.id;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.save.ownedAccessoryIds = Array.from(owned);
+      this.save.equippedCosmetics = eq;
+      persistSaveData(this.save);
     }
   }
 
@@ -1001,7 +1055,14 @@ export class HyperDriftEngine {
     const names: string[] = [];
     for (const acc of exclusives) {
       owned.add(acc.id);
-      if (autoEquip && (acc.slot === 'roof' || acc.slot === 'rear' || acc.slot === 'aura' || acc.slot === 'underglow')) {
+      if (
+        autoEquip &&
+        (acc.slot === 'roof' ||
+          acc.slot === 'rear' ||
+          acc.slot === 'aura' ||
+          acc.slot === 'underglow' ||
+          acc.slot === 'glider')
+      ) {
         equipped[acc.slot] = acc.id;
       }
       names.push(acc.name);
@@ -1085,10 +1146,11 @@ export class HyperDriftEngine {
     this.sound.unlock();
     if (!this.save.unlockedTitleIds.includes(id)) return;
     this.save.equippedTitleId = id;
-    this.grantTitleCosmetics(id, true);
+    const granted = this.grantTitleCosmetics(id, true);
     this.applyPrivilegedTitleRewards(id === 'owner');
     persistSaveData(this.save);
-    this.sound.playClick(1.18);
+    if (granted.length > 0) this.sound.playPurchase();
+    else this.sound.playClick(1.18);
     this.emitHud();
   }
 
@@ -1099,6 +1161,7 @@ export class HyperDriftEngine {
       wheel: { ...layout.wheel },
       ability: { ...layout.ability },
       brake: { ...layout.brake },
+      airGas: { ...layout.airGas },
       dash: { ...layout.dash },
     };
     this.markSaveDirty();
@@ -1112,6 +1175,7 @@ export class HyperDriftEngine {
       wheel: { ...DEFAULT_CONTROL_LAYOUT.wheel },
       ability: { ...DEFAULT_CONTROL_LAYOUT.ability },
       brake: { ...DEFAULT_CONTROL_LAYOUT.brake },
+      airGas: { ...DEFAULT_CONTROL_LAYOUT.airGas },
       dash: { ...DEFAULT_CONTROL_LAYOUT.dash },
     };
     persistSaveData(this.save);
@@ -1282,6 +1346,11 @@ export class HyperDriftEngine {
     if (active && this.phase === 'racing' && this.player.velS > 24 && !this.player.airborne) {
       this.sound.playTurboPop();
     }
+  }
+
+  public setAirGas(active: boolean): void {
+    this.sound.unlock();
+    this.airGasTouch = active;
   }
 
   public setGarageCameraPreset(preset: GarageCameraPreset): void {
@@ -1457,6 +1526,7 @@ export class HyperDriftEngine {
     this.garageGroup.visible = false;
     this.phase = 'title';
     this.wheelSteerInput = 0;
+    this.sound.setRainAmbient(false);
     if (this.pendingMapRebuild) {
       this.rebuildTrackForCurrentLevel();
     }
@@ -1490,6 +1560,7 @@ export class HyperDriftEngine {
     this.hyperSnapWindowTimer = 0;
     this.lastBoostDir = 0;
     this.curbLaunchCooldown = 0;
+    this.skyBorderCooldown = 0;
     this.driftCombo = 0;
     this.comboTimer = 0;
     this.justLandedTimer = 0;
@@ -1532,6 +1603,9 @@ export class HyperDriftEngine {
     this.feverActiveTimer = 0;
     this.handbrakeTouch = false;
     this.handbrakeKey = false;
+    this.airGasTouch = false;
+    this.keysUp = false;
+    this.keysDown = false;
     this.player.visual.setGhostMode(false);
     this.sound.setRainAmbient(this.getEnvironment().weather === 'rain');
     this.resetGridPositions();
@@ -1830,6 +1904,7 @@ export class HyperDriftEngine {
       p.hyperSnapTimer = Math.max(p.hyperSnapTimer, 2.4);
       p.driftCharge = 1;
       p.driftCharged = true;
+      p.trimPrimeTimer = Math.max(p.trimPrimeTimer, 3.6);
       this.feverCharge = 1;
       this.feverActiveTimer = Math.max(this.feverActiveTimer, 8.0);
       this.effects.spawnRing(px, py, pz, 0xfde047, 13.5);
@@ -1862,12 +1937,15 @@ export class HyperDriftEngine {
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.44);
       this.sound.playPhaseBlink();
     } else if (ab.id === 'quick-kick') {
-      p.boostTimer = Math.max(p.boostTimer, 0.9);
-      p.velS = Math.max(p.velS, 68);
-      this.sound.playAbility(1.0);
+      p.boostTimer = Math.max(p.boostTimer, 1.05);
+      p.velS = Math.max(p.velS + 14, 72);
+      this.effects.spawnRing(px, py + 0.35, pz, 0xf97316, 7.6);
+      this.effects.spawnRing(px, py + 0.7, pz, 0xfde047, 5.2);
+      this.effects.spawnBurst(px, py + 0.5, pz, 16, 0xf97316);
+      this.sound.playAbility(1.04);
     } else if (ab.id === 'torque-shove' || ab.id === 'surge-pulse') {
-      const range = ab.id === 'surge-pulse' ? 12.5 : 10.5;
-      const pushStr = ab.id === 'surge-pulse' ? 22 : 18;
+      const range = ab.id === 'surge-pulse' ? 14.0 : 11.5;
+      const pushStr = ab.id === 'surge-pulse' ? 24 : 20;
       for (const r of this.cars) {
         if (r.isPlayer || r.falling || r.takenDown) continue;
         let ds = r.totalS - p.totalS;
@@ -1878,51 +1956,100 @@ export class HyperDriftEngine {
         if (Math.hypot(ds, dl) < range) {
           const sign = dl >= 0 ? 1 : -1;
           r.velLat += sign * pushStr;
-          r.knockedByPlayerTimer = 2.0;
+          r.knockedByPlayerTimer = 2.2;
         }
       }
       p.boostTimer = Math.max(p.boostTimer, ab.durationSec);
+      this.effects.spawnRing(px, py + 0.35, pz, colorNum, range * 0.75);
+      this.effects.spawnRing(px, py + 0.85, pz, 0xffffff, range * 0.45);
+      this.effects.spawnBurst(px, py + 0.5, pz, 18, colorNum);
       this.sound.playAbility(0.86);
     } else if (ab.id === 'volt-regen') {
-      p.driftCharge = Math.min(1, p.driftCharge + 0.55);
+      p.driftCharge = Math.min(1, p.driftCharge + 0.65);
       if (p.driftCharge >= 1) p.driftCharged = true;
+      p.boostTimer = Math.max(p.boostTimer, 0.55);
+      this.effects.spawnRing(px, py + 0.3, pz, 0x22d3ee, 8.2);
+      this.effects.spawnRing(px, py + 0.9, pz, 0x4ade80, 5.8);
+      this.effects.spawnBurst(px, py + 0.6, pz, 16, 0x22d3ee);
       this.sound.playAbility(1.22);
     } else if (ab.id === 'bumper-guard' || ab.id === 'micro-slip') {
+      if (ab.id === 'micro-slip') {
+        p.trimPrimeTimer = Math.max(p.trimPrimeTimer, 2.8);
+      }
+      this.effects.spawnRing(px, py + 0.4, pz, colorNum, 7.8);
+      this.effects.spawnRing(px, py + 1.0, pz, 0xffffff, 5.4);
       this.sound.playAbility(0.95);
     } else if (ab.id === 'drs-flap' || ab.id === 'slipstream') {
-      p.boostTimer = Math.max(p.boostTimer, ab.durationSec * 0.45);
+      p.boostTimer = Math.max(p.boostTimer, Math.max(0.95, ab.durationSec * 0.58));
+      p.velS = Math.max(p.velS + 10, 74);
+      if (ab.id === 'slipstream') {
+        p.trimPrimeTimer = Math.max(p.trimPrimeTimer, 2.8);
+        if (p.airborne || p.skyFloating) {
+          p.velY = Math.max(p.velY, 8.2);
+        }
+      }
+      this.effects.spawnRing(px - 1.6, py + 0.5, pz, colorNum, 5.6);
+      this.effects.spawnRing(px + 1.6, py + 0.5, pz, colorNum, 5.6);
+      this.effects.spawnBurst(px, py + 0.5, pz, 16, colorNum);
       this.sound.playAbility(1.18);
     } else if (ab.id === 'star-blink') {
-      this.phaseBlinkTimer = Math.max(this.phaseBlinkTimer, 0.55);
+      this.phaseBlinkTimer = Math.max(this.phaseBlinkTimer, 0.65);
       p.visual.setGhostMode(true);
-      this.effects.spawnRing(px, py, pz, colorNum, 6.4);
-      p.totalS += 16;
+      this.effects.spawnRing(px, py, pz, colorNum, 7.2);
+      this.effects.spawnRing(px, py + 0.8, pz, 0xffffff, 4.8);
+      p.totalS += 18;
       this.sound.playPhaseBlink();
     } else if (ab.id === 'thermal-hop') {
-      if (!p.airborne) {
+      p.trimPrimeTimer = Math.max(p.trimPrimeTimer, 2.6);
+      p.trimBoostTimer = Math.max(p.trimBoostTimer, 2.2);
+      p.boostTimer = Math.max(p.boostTimer, 1.1);
+      if (!p.airborne && !p.skyFloating) {
+        // Ground activation: high-flying launch to drop right onto the next Evade ramp!
         p.airborne = true;
         p.airTime = 0;
         p.airSpinDeg = 0;
         p.airSpinAwarded = false;
-        p.velY = 12.2;
+        p.velY = 19.6;
+        p.airPeakHeight = Math.max(p.airPeakHeight, p.heightAboveRoad);
+        p.squashY = 0.62;
+        this.effects.spawnRing(px, py + 0.1, pz, 0xfb923c, 9.6);
+        this.effects.spawnRing(px, py + 0.7, pz, 0xfde047, 6.8);
+        this.effects.spawnBurst(px, py + 0.3, pz, 24, 0xf97316);
+        this.sound.playMegaHop();
+      } else {
+        // Mid-air activation: explosive Trim Slam dive into a ramp for a MONSTER Evade rebound!
+        p.velY = Math.min(p.velY, -28.0);
         p.squashY = 0.72;
+        this.effects.spawnRing(px, py + 0.4, pz, 0xf97316, 10.2);
+        this.effects.spawnRing(px, py + 1.1, pz, 0xfde047, 6.8);
+        this.effects.spawnBurst(px, py + 0.5, pz, 26, 0xfb923c);
+        this.sound.playTrimSlam();
       }
-      p.boostTimer = Math.max(p.boostTimer, 0.6);
-      this.sound.playMegaHop();
     } else if (ab.id === 'magnet-pull') {
+      p.driftCharge = Math.min(1, p.driftCharge + 0.2);
+      this.effects.spawnRing(px, py + 0.35, pz, 0xfde047, 9.6);
+      this.effects.spawnRing(px, py + 0.7, pz, 0x38bdf8, 6.4);
       this.sound.playAbility(1.28);
     } else if (ab.id === 'warp-surge') {
-      this.phaseBlinkTimer = Math.max(this.phaseBlinkTimer, 1.0);
+      this.phaseBlinkTimer = Math.max(this.phaseBlinkTimer, 1.1);
       p.visual.setGhostMode(true);
-      p.totalS += 24;
-      p.boostTimer = Math.max(p.boostTimer, 1.0);
-      this.effects.spawnRing(px, py, pz, colorNum, 8.2);
+      p.totalS += 26;
+      p.boostTimer = Math.max(p.boostTimer, 1.35);
+      p.trimPrimeTimer = Math.max(p.trimPrimeTimer, 2.6);
+      p.airborne = true;
+      p.airTime = 0;
+      p.heightAboveRoad = Math.max(p.heightAboveRoad, 3.2);
+      p.velY = Math.max(p.velY, 10.5);
+      this.effects.spawnRing(px, py, pz, colorNum, 9.4);
+      this.effects.spawnRing(px, py + 0.9, pz, 0x38bdf8, 6.8);
       this.sound.playPhaseBlink();
     } else if (ab.id === 'time-slip') {
-      this.timeSlipTimer = 2.6;
-      p.driftCharge = Math.min(1, p.driftCharge + 0.45);
+      this.timeSlipTimer = 2.8;
+      p.driftCharge = Math.min(1, p.driftCharge + 0.55);
       if (p.driftCharge >= 1) p.driftCharged = true;
-      this.effects.spawnRing(px, py, pz, colorNum, 10.5);
+      this.effects.spawnRing(px, py + 0.2, pz, colorNum, 12.2);
+      this.effects.spawnRing(px, py + 0.8, pz, 0xfde047, 8.4);
+      this.effects.spawnRing(px, py + 1.4, pz, 0xffffff, 5.4);
       this.sound.playAbility(0.78);
     } else if (ab.id === 'apex-nova') {
       for (const r of this.cars) {
@@ -1932,24 +2059,25 @@ export class HyperDriftEngine {
         if (ds > halfLen) ds -= this.track.totalLength;
         if (ds < -halfLen) ds += this.track.totalLength;
         const dl = r.lateral - p.lateral;
-        if (Math.hypot(ds, dl) < 16) {
-          r.velLat += (dl >= 0 ? 1 : -1) * 26;
-          r.knockedByPlayerTimer = 2.5;
+        if (Math.hypot(ds, dl) < 18) {
+          r.velLat += (dl >= 0 ? 1 : -1) * 28;
+          r.knockedByPlayerTimer = 2.6;
         }
       }
-      p.boostTimer = Math.max(p.boostTimer, 1.6);
-      p.hyperSnapTimer = Math.max(p.hyperSnapTimer, 0.85);
-      this.effects.spawnRing(px, py, pz, 0xfde047, 11.2);
-      this.effects.spawnRing(px, py + 0.8, pz, 0xf43f5e, 8.2);
+      p.boostTimer = Math.max(p.boostTimer, 1.8);
+      p.hyperSnapTimer = Math.max(p.hyperSnapTimer, 1.0);
+      this.effects.spawnRing(px, py, pz, 0xfde047, 12.4);
+      this.effects.spawnRing(px, py + 0.8, pz, 0xf43f5e, 9.0);
+      this.effects.spawnBurst(px, py + 0.8, pz, 22, 0xfde047);
       this.sound.playHyperSnap();
     }
 
-    this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.28);
     this.callbacks.onBoostBurst(
       ab.id === 'sovereign-overdrive' || ab.id === 'royal-judgment' ? 'snap' : ab.id === 'phantom-eclipse' ? 'blink' : 'ability',
     );
-    this.effects.spawnRing(px, py, pz, colorNum, 6.2);
-    this.effects.spawnBurst(px, py + 0.5, pz, this.save.graphics.particles === 'max' ? 12 : 7, colorNum);
+    this.effects.spawnRing(px, py, pz, colorNum, 6.8);
+    this.effects.spawnBurst(px, py + 0.5, pz, this.save.graphics.particles === 'max' ? 16 : 9, colorNum);
     this.callbacks.onPopup({
       id: this.popupSeq++,
       label: ab.name.toUpperCase(),
@@ -2220,6 +2348,8 @@ export class HyperDriftEngine {
     this.sound.unlock();
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keysLeft = true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keysRight = true;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') this.keysUp = true;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') this.keysDown = true;
     if (e.code === 'Space' && this.phase === 'racing') {
       if (!this.handbrakeKey) this.sound.playTurboPop();
       this.handbrakeKey = true;
@@ -2235,6 +2365,8 @@ export class HyperDriftEngine {
   private handleKeyUp = (e: KeyboardEvent): void => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keysLeft = false;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keysRight = false;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') this.keysUp = false;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') this.keysDown = false;
     if (e.code === 'Space') this.handbrakeKey = false;
   };
 
@@ -2460,6 +2592,14 @@ export class HyperDriftEngine {
     }
     this.garageTurntable.rotation.y = this.garageRotY;
     this.garagePreviewCar?.updateCosmetics(dt, this.elapsedClock);
+    this.garagePreviewCar?.updateGlider(
+      Boolean(this.save.equippedCosmetics.glider),
+      Math.sin(this.elapsedClock * 1.45) * 0.16,
+      0.72,
+      dt,
+      this.elapsedClock,
+      true,
+    );
 
     // Smooth cinematic camera presets (Outside / Orbit / Front / Rear / Wheels) + pinch/wheel zoom
     const isPortrait = this.camera.aspect < 1;
@@ -2757,6 +2897,7 @@ export class HyperDriftEngine {
       this.raceTime += dt;
       if (this.hyperSnapWindowTimer > 0) this.hyperSnapWindowTimer = Math.max(0, this.hyperSnapWindowTimer - dt);
       if (this.curbLaunchCooldown > 0) this.curbLaunchCooldown = Math.max(0, this.curbLaunchCooldown - dt);
+      if (this.skyBorderCooldown > 0) this.skyBorderCooldown = Math.max(0, this.skyBorderCooldown - dt);
       if (this.comboTimer > 0) {
         this.comboTimer = Math.max(0, this.comboTimer - dt);
         if (this.comboTimer === 0) this.driftCombo = 0;
@@ -2834,6 +2975,13 @@ export class HyperDriftEngine {
       }
 
       if (car.knockedByPlayerTimer > 0) car.knockedByPlayerTimer -= dt;
+      if (car.trimCooldown > 0) car.trimCooldown = Math.max(0, car.trimCooldown - dt);
+      if (car.trimBoostTimer > 0) car.trimBoostTimer = Math.max(0, car.trimBoostTimer - dt);
+      if (car.trimPrimeTimer > 0) car.trimPrimeTimer = Math.max(0, car.trimPrimeTimer - dt);
+      if (car.trimChainTimer > 0) {
+        car.trimChainTimer = Math.max(0, car.trimChainTimer - dt);
+        if (car.trimChainTimer === 0) car.trimChain = 0;
+      }
 
       const sm = this.track.sampleAtS(car.totalS, this._sample);
       const spec = car.isPlayer ? playerSpec : null;
@@ -2857,7 +3005,7 @@ export class HyperDriftEngine {
           const apexOffset = THREE.MathUtils.clamp((sm.curvature * 0.55 + lookSm.curvature * 0.85) * 9.2 * apexMult, -6.4, 6.4);
           let desiredLat = apexOffset + (Math.random() - 0.5) * (car.aiPersonality === 'technical' ? 1.1 : 2.1);
 
-          // Seek approaching jump ramps & floor Boost Pads
+          // Seek approaching jump ramps, Evade trim slopes & floor Boost Pads
           for (const pad of this.track.boostPads) {
             let dsP = pad.s - this.track.wrapS(car.totalS);
             if (dsP < 0) dsP += this.track.totalLength;
@@ -2866,12 +3014,13 @@ export class HyperDriftEngine {
               break;
             }
           }
+          let closestRampDs = 44;
           for (const ramp of this.track.ramps) {
             let dsR = ramp.sStart - this.track.wrapS(car.totalS);
             if (dsR < 0) dsR += this.track.totalLength;
-            if (dsR > 0 && dsR < 38) {
+            if (dsR > 0 && dsR < closestRampDs) {
+              closestRampDs = dsR;
               desiredLat = ramp.lateralCenter;
-              break;
             }
           }
 
@@ -3515,7 +3664,27 @@ export class HyperDriftEngine {
         }
       }
 
-      const accelRate = (car.boostTimer > 0 ? 5.8 : car.isDrifting ? 3.9 : 3.0) * (spec ? spec.accelMultiplier : 1) * (1 + upgrades.engine * 0.07);
+      // --- MID-AIR SPEED CONTROL (hold AIR+ / W / Up to stretch jumps, or BRAKE / S / Down to slow & drop onto ramps!) ---
+      const inAirControl = car.isPlayer && this.phase === 'racing' && (car.airborne || car.skyFloating);
+      const airBrakeInput = inAirControl && (this.handbrakeTouch || this.handbrakeKey || this.keysDown);
+      const airGasInput = inAirControl && (this.airGasTouch || this.keysUp) && !airBrakeInput;
+      let airAccelOverride = 0;
+      if (airGasInput) {
+        const stretchCap = Math.max(
+          targetSpeed,
+          baseMaxSpeed * (car.trimBoostTimer > 0 || car.hyperSnapTimer > 0 ? 1.66 : car.boostTimer > 0 ? 1.54 : 1.44),
+        );
+        targetSpeed = stretchCap;
+        airAccelOverride = 4.9;
+      } else if (airBrakeInput) {
+        targetSpeed = Math.max(18, baseMaxSpeed * 0.34);
+        airAccelOverride = 6.8;
+      }
+
+      const accelRate = Math.max(
+        airAccelOverride,
+        (car.boostTimer > 0 ? 5.8 : car.isDrifting ? 3.9 : 3.0) * (spec ? spec.accelMultiplier : 1) * (1 + upgrades.engine * 0.07),
+      );
       car.velS = THREE.MathUtils.damp(car.velS, targetSpeed, accelRate, dt);
 
       // --- HYPER DRIFT STEERING (snappy carving + Tire/Aero upgrade grip + smooth counter-steer edge cushion!) ---
@@ -3544,22 +3713,59 @@ export class HyperDriftEngine {
         }
       }
 
-      // Sky-Float wing steering gives crisp mid-air control scaled by speed/lift!
+      // Sky-Float wing steering & sharper airborne lateral aiming so lining up ramps feels crisp!
       const targetLatVel = car.skyFloating
         ? car.steer * (24.5 + car.skyFloatLift * 8.5) + bankAssist * 0.45
-        : (steerForce + centrifugalForce + bankAssist + edgeAssist) * (car.airborne ? 0.2 : 1.0);
+        : (steerForce + centrifugalForce + bankAssist + edgeAssist) * (car.airborne ? 0.52 : 1.0);
       const latGrip = car.skyFloating
         ? 4.2 + car.skyFloatLift * 1.4
-        : (car.airborne ? 1.8 : car.isDrifting ? 9.4 : 12.2) * gripBonus;
+        : (car.airborne ? 3.4 : car.isDrifting ? 9.4 : 12.2) * gripBonus;
       car.velLat = THREE.MathUtils.damp(car.velLat, targetLatVel, latGrip, dt);
 
       car.totalS += car.velS * dt;
       car.lateral += car.velLat * dt;
       if (car.skyFloating) {
-        const maxSkyLat = sm.halfWidth + 46;
-        if (Math.abs(car.lateral) > maxSkyLat) {
-          car.lateral = Math.sign(car.lateral) * maxSkyLat;
-          car.velLat *= -0.35;
+        const borderWarnLat = sm.halfWidth + 52;
+        const maxSkyLat = sm.halfWidth + 72;
+        const absLat = Math.abs(car.lateral);
+        if (absLat > borderWarnLat) {
+          const side = Math.sign(car.lateral);
+          const zoneFrac = THREE.MathUtils.clamp((absLat - borderWarnLat) / (maxSkyLat - borderWarnLat), 0, 1);
+          // Smooth aerodynamic thermal wind cushion & upward draft along the sky border
+          car.velLat -= side * zoneFrac * 36 * dt;
+          car.velY += zoneFrac * 8.5 * dt;
+          car.skyFloatLift = Math.min(1, car.skyFloatLift + zoneFrac * 0.28);
+          if (car.isPlayer && this.phase === 'racing' && zoneFrac > 0.35 && this.skyBorderCooldown <= 0) {
+            this.skyBorderCooldown = 3.0;
+            this.sound.playPhaseBlink();
+            this.effects.spawnRing(
+              car.visual.root.position.x,
+              car.visual.root.position.y + 0.4,
+              car.visual.root.position.z,
+              0x38bdf8,
+              9.4,
+            );
+            this.effects.spawnBurst(
+              car.visual.root.position.x,
+              car.visual.root.position.y + 0.8,
+              car.visual.root.position.z,
+              14,
+              0x67e8f9,
+            );
+            this.callbacks.onPopup({
+              id: this.popupSeq++,
+              label: 'THERMAL BORDER!',
+              sublabel: 'AERO UPDRAFT CUSHION',
+              tone: 'cyan',
+            });
+          }
+          if (absLat > maxSkyLat) {
+            car.lateral = side * maxSkyLat;
+            if (Math.sign(car.velLat) === side) {
+              car.velLat *= 0.22;
+            }
+            car.velLat -= side * 5.0;
+          }
         }
       }
 
@@ -3601,10 +3807,10 @@ export class HyperDriftEngine {
 
       // --- STUNT RAMP JUMP PHYSICS ---
       const rampInfo = this.track.getRampHeight(car.totalS, car.lateral);
-      if (rampInfo.onRamp && rampInfo.ramp && !car.airborne) {
+      if (rampInfo.onRamp && rampInfo.ramp && !car.airborne && !car.skyFloating) {
         car.heightAboveRoad = Math.max(car.heightAboveRoad, rampInfo.height);
         car.wasOnRamp = true;
-        car.lastRampSpeedY = rampInfo.ramp.launchSpeedY * Math.max(0.86, car.velS / 58);
+        car.lastRampSpeedY = rampInfo.ramp.launchSpeedY * THREE.MathUtils.clamp(car.velS / 58, 0.86, 1.38);
         car.bodyPitch = THREE.MathUtils.damp(car.bodyPitch, -0.22, 10, dt);
       } else if (car.wasOnRamp && !rampInfo.onRamp && !car.airborne) {
         car.airborne = true;
@@ -3618,7 +3824,7 @@ export class HyperDriftEngine {
         // --- SPEEDRUNNER GLITCH 3: "SKY FLING" (ramp + boost + full lock!) ---
         if (car.isPlayer && this.phase === 'racing' && car.boostTimer > 0 && Math.abs(targetSteer) > 0.72) {
           car.velY = 26.2;
-          car.velS = Math.min(118, car.velS * 1.28);
+          car.velS = Math.max(car.velS, Math.min(Math.max(122, baseMaxSpeed * 1.48), car.velS * 1.24));
           car.hyperSnapTimer = Math.max(car.hyperSnapTimer, 1.35);
           this.tricks += 1;
           this.trickCoinsEarned += 20;
@@ -3656,7 +3862,7 @@ export class HyperDriftEngine {
           Math.abs(targetSteer) <= 0.72
         ) {
           // --- NEW TRICK: "AERO SLINGSHOT" (+35 coins & surge!) ---
-          car.velS = Math.min(116, car.velS * 1.18);
+          car.velS = Math.max(car.velS, Math.min(Math.max(120, baseMaxSpeed * 1.46), car.velS * 1.18));
           car.velY = Math.max(car.lastRampSpeedY, 21.5);
           this.tricks += 1;
           this.trickCoinsEarned += 35;
@@ -3716,64 +3922,126 @@ export class HyperDriftEngine {
         if (car.heightAboveRoad > 11 && car.velY > 0) {
           car.velY *= Math.max(0, 1 - dt * 4.5);
         }
+        if (airBrakeInput) {
+          car.velY -= 18.0 * dt;
+        }
         car.heightAboveRoad += car.velY * dt;
 
-        // Re-entering over the track cleanly lands or hops back up onto the curb with a SKY SAVE bonus!
-        const insideRoad = Math.abs(car.lateral) <= sm.halfWidth - 0.65;
-        if (insideRoad && car.heightAboveRoad >= -3.6) {
-          const savedDuration = car.skyFloatTime;
-          car.skyFloating = false;
-          car.skyFloatTime = 0;
-          car.skyFloatLift = 0;
-          if (car.heightAboveRoad < 0.2) {
-            car.heightAboveRoad = 0.25;
-            car.velY = Math.max(car.velY, 3.8);
+        // Evade-style air-strafe carving adds smooth momentum & responsive glide redirection!
+        const tb = car.isPlayer ? getCarSpec(car.carId).trimBonus : undefined;
+        const hitboxBonus = (tb?.hitboxBonus ?? 0) + (car.trimPrimeTimer > 0 ? 0.95 : 0);
+        const strafeBonus = tb?.airStrafeBonus ?? 1.0;
+
+        if (car.isPlayer && Math.abs(targetSteer) > 0.22 && car.skyFloatLift > 0.24) {
+          const airStrafeCap = Math.max(132, baseMaxSpeed * (1.58 + (strafeBonus - 1) * 0.14));
+          if (car.velS < airStrafeCap) {
+            car.velS = Math.min(airStrafeCap, car.velS + Math.abs(targetSteer) * 9.2 * strafeBonus * dt);
           }
-          if (car.heightAboveRoad <= 0.45 && car.velY <= 0.5) {
-            car.airborne = false;
-            car.velY = 0;
-            car.squashY = 0.78;
-            if (car.isPlayer && this.phase === 'racing') {
-              this.justLandedTimer = 0.35;
+          car.velLat = THREE.MathUtils.damp(car.velLat, targetSteer * (24 + (strafeBonus - 1) * 10), 4.2, dt);
+        }
+        car.airPeakHeight = Math.max(car.airPeakHeight, car.heightAboveRoad);
+
+        // Evade-style Trim Launch when floating/falling down onto a Stunt Ramp, Trim Slope, or Banked Curb!
+        const hitRampTrim =
+          rampInfo.onRamp &&
+          rampInfo.ramp &&
+          car.heightAboveRoad <= rampInfo.height + 1.65 + hitboxBonus &&
+          car.heightAboveRoad >= -3.6 &&
+          car.velY <= 4.4 &&
+          car.trimCooldown <= 0;
+        const hitCurbTrim =
+          !rampInfo.onRamp &&
+          car.skyFloatTime >= 0.2 &&
+          car.velY < -0.5 &&
+          Math.abs(car.lateral) >= sm.halfWidth - (4.2 + hitboxBonus * 0.65) &&
+          Math.abs(car.lateral) <= sm.halfWidth + 1.45 &&
+          car.heightAboveRoad <= 1.15 + hitboxBonus * 0.45 &&
+          car.heightAboveRoad >= -3.4 &&
+          car.trimCooldown <= 0;
+
+        if (hitRampTrim) {
+          this.triggerTrimLaunch(car, rampInfo.height, baseMaxSpeed, 'RAMP TRIM', sm.halfWidth);
+        } else if (hitCurbTrim) {
+          this.triggerTrimLaunch(car, 0.2, baseMaxSpeed, 'CURB TRIM', sm.halfWidth);
+        } else {
+          // Re-entering over the track cleanly lands or hops back up onto the curb with a SKY SAVE bonus!
+          const insideRoad = Math.abs(car.lateral) <= sm.halfWidth - 0.65;
+          const deckFloorH = rampInfo.onRamp ? rampInfo.height : 0;
+          if (insideRoad && car.heightAboveRoad >= -3.6) {
+            const savedDuration = car.skyFloatTime;
+            car.skyFloating = false;
+            car.skyFloatTime = 0;
+            car.skyFloatLift = 0;
+            if (car.heightAboveRoad < deckFloorH + 0.2) {
+              car.heightAboveRoad = deckFloorH + 0.25;
+              car.velY = Math.max(car.velY, 3.8);
             }
-          }
-          if (car.isPlayer && this.phase === 'racing' && savedDuration >= 0.45) {
-            car.boostTimer = Math.max(car.boostTimer, 0.78);
-            this.tricks += 1;
-            this.trickCoinsEarned += 25;
-            this.raceCoins += 25;
-            this.save.coins += 25;
-            this.markSaveDirty();
-            this.sound.playTrickSuccess();
-            this.shakeIntensity = Math.max(this.shakeIntensity, 0.26);
-            this.callbacks.onBoostBurst('trick');
-            this.callbacks.onPopup({
-              id: this.popupSeq++,
-              label: 'SKY SAVE! +25',
-              sublabel: 'GLIDED BACK ON TRACK',
-              tone: 'emerald',
-            });
-            this.effects.spawnRing(
-              car.visual.root.position.x,
-              car.visual.root.position.y,
-              car.visual.root.position.z,
-              0x34d399,
-              8.0,
+            if (car.heightAboveRoad <= deckFloorH + 0.45 && car.velY <= 0.5) {
+              car.airborne = false;
+              car.wasOnRamp = false;
+              car.airSpinDeg = 0;
+              car.airSpinAwarded = false;
+              car.velY = 0;
+              car.squashY = 0.78;
+              if (car.isPlayer && this.phase === 'racing') {
+                this.justLandedTimer = 0.35;
+              }
+            }
+            if (car.isPlayer && this.phase === 'racing' && savedDuration >= 0.45) {
+              car.boostTimer = Math.max(car.boostTimer, 0.78);
+              this.tricks += 1;
+              this.trickCoinsEarned += 25;
+              this.raceCoins += 25;
+              this.save.coins += 25;
+              this.markSaveDirty();
+              this.sound.playTrickSuccess();
+              this.shakeIntensity = Math.max(this.shakeIntensity, 0.26);
+              this.callbacks.onBoostBurst('trick');
+              this.callbacks.onPopup({
+                id: this.popupSeq++,
+                label: 'SKY SAVE! +25',
+                sublabel: 'GLIDED BACK ON TRACK',
+                tone: 'emerald',
+              });
+              this.effects.spawnRing(
+                car.visual.root.position.x,
+                car.visual.root.position.y,
+                car.visual.root.position.z,
+                0x34d399,
+                8.0,
+              );
+            }
+          } else if (car.heightAboveRoad < -26 || (car.skyFloatTime > 9.5 && car.heightAboveRoad < -10)) {
+            this.triggerCliffFall(
+              car,
+              sm,
+              Math.sign(car.lateral) || car.skyFloatSide,
+              'Lost speed and sank into the clouds!',
             );
+            continue;
           }
-        } else if (car.heightAboveRoad < -26 || (car.skyFloatTime > 9.5 && car.heightAboveRoad < -10)) {
-          this.triggerCliffFall(
-            car,
-            sm,
-            Math.sign(car.lateral) || car.skyFloatSide,
-            'Lost speed and sank into the clouds!',
-          );
-          continue;
         }
       } else if (car.airborne) {
         car.airTime += dt;
-        car.velY -= 29.0 * dt;
+        const tb = car.isPlayer ? getCarSpec(car.carId).trimBonus : undefined;
+        const strafeBonus = tb?.airStrafeBonus ?? 1.0;
+        const hasEquippedGlider = car.isPlayer && Boolean(this.save.equippedCosmetics.glider);
+        const airDiveBoost = airBrakeInput && car.heightAboveRoad > 1.6 ? 22.0 : 0;
+        const airFloatLift = airGasInput && car.velY < 2 ? 0.74 : 1.0;
+        const airGravity = ((car.trimBoostTimer > 0 && car.velY < 0
+          ? (hasEquippedGlider ? 18.8 : 21.5)
+          : car.velY < -2 && hasEquippedGlider ? 22.8 : 28.5) * airFloatLift) + airDiveBoost;
+        car.velY -= airGravity * dt;
         car.heightAboveRoad += car.velY * dt;
+        car.airPeakHeight = Math.max(car.airPeakHeight, car.heightAboveRoad);
+        // Evade-style air-strafe carve while riding a Trim jump (stronger on Trim Pro cars!)
+        if (car.isPlayer && (car.trimBoostTimer > 0 || tb) && Math.abs(targetSteer) > 0.2) {
+          const strafeCap = Math.max(136, baseMaxSpeed * (1.58 + (strafeBonus - 1) * 0.14));
+          if (car.velS < strafeCap && !airBrakeInput) {
+            car.velS = Math.min(strafeCap, car.velS + Math.abs(targetSteer) * 10.5 * strafeBonus * dt);
+          }
+          car.velLat = THREE.MathUtils.damp(car.velLat, targetSteer * (21 + (strafeBonus - 1) * 9), 3.6, dt);
+        }
 
         // --- STUNT TRICKS: AIR SPINS (360° / 720°) & SKY BARREL ROLL ---
         if (!car.isPlayer && Math.abs(car.airSpinDeg) > 0 && car.airTime < 1.1) {
@@ -3856,10 +4124,24 @@ export class HyperDriftEngine {
         }
 
         const groundH = rampInfo.onRamp ? rampInfo.height : 0;
-        if (car.heightAboveRoad <= groundH && car.velY < 0) {
+        const airTb = car.isPlayer ? getCarSpec(car.carId).trimBonus : undefined;
+        const airHitBonus = (airTb?.hitboxBonus ?? 0) + (car.trimPrimeTimer > 0 ? 0.95 : 0);
+        if (
+          rampInfo.onRamp &&
+          rampInfo.ramp &&
+          car.airTime > 0.14 &&
+          car.velY < 0.2 &&
+          car.heightAboveRoad <= rampInfo.height + 1.45 + airHitBonus &&
+          car.trimCooldown <= 0
+        ) {
+          // Falling down onto ANY ramp or Evade slope triggers a soaring momentum Trim Launch!
+          this.triggerTrimLaunch(car, rampInfo.height, baseMaxSpeed, 'RAMP TRIM', sm.halfWidth);
+        } else if (car.heightAboveRoad <= groundH && car.velY < 0) {
           car.heightAboveRoad = groundH;
           car.velY = 0;
           car.airborne = false;
+          car.wasOnRamp = false;
+          car.airPeakHeight = 0;
           car.squashY = 0.78;
           if (car.isPlayer && this.phase === 'racing') {
             this.justLandedTimer = 0.35; // Open Mega-Hop Bounce window!
@@ -3936,6 +4218,7 @@ export class HyperDriftEngine {
             this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
           }
           car.airSpinDeg = 0;
+          car.airSpinAwarded = false;
           this.effects.spawnSmoke(car.visual.root.position.x, car.visual.root.position.y, car.visual.root.position.z, 1.0, 'white');
         }
       } else if (!rampInfo.onRamp) {
@@ -3972,7 +4255,7 @@ export class HyperDriftEngine {
             if (car.velLat < -5 && car.isPlayer && this.phase === 'racing') this.sound.playImpact(0.28);
             car.velLat = Math.abs(car.velLat) * 0.35 + 4.5;
           } else if (car.lateral < -cliffLimit) {
-            if (car.isPlayer && this.phase === 'title') {
+            if (car.isPlayer && this.phase !== 'racing') {
               car.lateral = -edgeLimit;
               car.velLat = 5;
             } else if (car.isPlayer && this.phase === 'racing') {
@@ -3988,7 +4271,7 @@ export class HyperDriftEngine {
             if (car.velLat > 5 && car.isPlayer && this.phase === 'racing') this.sound.playImpact(0.28);
             car.velLat = -Math.abs(car.velLat) * 0.35 - 4.5;
           } else if (car.lateral > cliffLimit) {
-            if (car.isPlayer && this.phase === 'title') {
+            if (car.isPlayer && this.phase !== 'racing') {
               car.lateral = edgeLimit;
               car.velLat = -5;
             } else if (car.isPlayer && this.phase === 'racing') {
@@ -4083,10 +4366,111 @@ export class HyperDriftEngine {
             );
           }
           this.sound.playVictory();
+          this.sound.setRainAmbient(false);
           haptics.trigger('victory');
           this.emitHud();
         }
       }
+    }
+  }
+
+  private triggerTrimLaunch(
+    car: CarState,
+    surfaceH: number,
+    baseMaxSpeed: number,
+    kind: 'RAMP TRIM' | 'CURB TRIM',
+    trackHalfWidth: number,
+  ): void {
+    const tb = car.isPlayer ? getCarSpec(car.carId).trimBonus : undefined;
+    const isPrimed = car.trimPrimeTimer > 0;
+    const fallDrop = Math.max(0, car.airPeakHeight - surfaceH);
+    const prevDownSpeed = Math.max(0, -car.velY);
+    const chainWindow = 4.6 + (tb?.chainWindowBonus ?? 0);
+
+    car.trimChain = car.trimChainTimer > 0 ? Math.min(10, car.trimChain + 1) : 1;
+    car.trimChainTimer = chainWindow;
+    car.trimBoostTimer = 2.2 + Math.min(1.2, (car.trimChain - 1) * 0.22) + (isPrimed ? 0.8 : 0);
+    car.trimCooldown = 0.72;
+    car.trimPrimeTimer = 0;
+    car.airPeakHeight = 0;
+    car.skyFloating = false;
+    car.skyFloatTime = 0;
+    car.skyFloatLift = 0;
+    car.airborne = true;
+    car.airTime = 0;
+    car.wasOnRamp = false;
+    car.airSpinDeg = 0;
+    car.airSpinAwarded = false;
+    if (kind === 'CURB TRIM') {
+      const side = Math.sign(car.lateral) || 1;
+      const safeLat = Math.max(0, trackHalfWidth - 1.45);
+      if (Math.abs(car.lateral) > safeLat) {
+        car.lateral = side * safeLat;
+      }
+      // Smooth inward carving arc back onto the racing line just like Evade slope redirection
+      if (Math.sign(car.velLat) === side || Math.abs(car.velLat) < 4.5) {
+        car.velLat = -side * Math.max(6.8, Math.abs(car.velLat) * 0.56);
+      }
+    }
+    const chainBonus = Math.min(5, car.trimChain - 1);
+    const hMult = (tb?.heightMult ?? 1.0) * (isPrimed ? 1.24 : 1.0);
+    const sMult = (tb?.speedMult ?? 1.0) * (isPrimed ? 1.16 : 1.0);
+    car.heightAboveRoad = Math.max(car.heightAboveRoad, surfaceH + 0.48);
+
+    // True Evade rebound physics: BOTH downward speed AND total fall drop convert into explosive upward + forward fly-up!
+    const slopeEnergy = prevDownSpeed * 0.78 + fallDrop * 0.62 + (car.velS / 70) * 4.6;
+    const rawVy = ((kind === 'RAMP TRIM' ? 23.6 : 21.2) + slopeEnergy + chainBonus * 1.95) * hMult;
+    car.velY = THREE.MathUtils.clamp(rawVy, 23.0, isPrimed ? 46.0 : 41.0);
+
+    const speedCap = Math.max(142, baseMaxSpeed * (1.55 + chainBonus * 0.045) * sMult);
+    const momentumGain = (Math.max(prevDownSpeed * 1.05, 16) + fallDrop * 0.8 + chainBonus * 4.8) * sMult;
+    car.velS = Math.max(car.velS, Math.min(speedCap, Math.max(car.velS + momentumGain, 94)));
+    car.boostTimer = Math.max(car.boostTimer, 1.65 + chainBonus * 0.2 + (isPrimed ? 0.5 : 0));
+    car.hyperSnapTimer = Math.max(car.hyperSnapTimer, car.trimChain >= 2 || isPrimed ? 1.05 : 0);
+    car.squashY = isPrimed ? 0.5 : 0.56;
+
+    const px = car.visual.root.position.x;
+    const py = car.visual.root.position.y;
+    const pz = car.visual.root.position.z;
+    const primaryHex = isPrimed ? 0xfb923c : car.trimChain >= 3 ? 0xe879f9 : car.trimChain >= 2 ? 0xfde047 : 0x22d3ee;
+    this.effects.spawnRing(px, py + 0.2, pz, primaryHex, 11.4 + chainBonus * 1.4 + (isPrimed ? 2.4 : 0));
+    this.effects.spawnRing(px, py + 0.75, pz, 0xffffff, 8.0 + chainBonus * 0.9);
+    this.effects.spawnRing(px, py + 1.35, pz, 0x38bdf8, 6.2);
+    if (isPrimed) {
+      this.effects.spawnRing(px, py + 2.0, pz, 0xfde047, 9.6);
+    }
+    this.effects.spawnBurst(px, py + 0.55, pz, 24 + chainBonus * 4 + (isPrimed ? 12 : 0), primaryHex);
+
+    if (car.isPlayer && this.phase === 'racing') {
+      const baseReward = kind === 'RAMP TRIM' ? 40 : 30;
+      const reward = baseReward + Math.min(80, (car.trimChain - 1) * 20) + (isPrimed ? 35 : 0);
+      this.tricks += 1;
+      this.trickCoinsEarned += reward;
+      this.raceCoins += reward;
+      this.save.coins += reward;
+      this.gainFever(0.26 + chainBonus * 0.06 + (isPrimed ? 0.14 : 0));
+      this.updateChallengeProgress();
+      this.markSaveDirty();
+      this.sound.playTrimLaunch(car.trimChain, isPrimed || Boolean(tb));
+      haptics.trigger('trick');
+      this.shakeIntensity = Math.max(this.shakeIntensity, Math.min(0.62, 0.38 + chainBonus * 0.06 + (isPrimed ? 0.12 : 0)));
+      this.callbacks.onBoostBurst(isPrimed ? 'snap' : 'fling');
+      const chainTag = car.trimChain >= 2 ? ` ×${car.trimChain}` : '';
+      const prefix = isPrimed ? 'SUPER ' : '';
+      this.callbacks.onPopup({
+        id: this.popupSeq++,
+        label: `${prefix}${kind}${chainTag}! +${reward}`,
+        sublabel: isPrimed
+          ? 'TRIM ABILITY REBOUND!'
+          : car.trimChain >= 4
+            ? 'EVADE GOD CHAIN · SOARING!'
+            : car.trimChain >= 2
+              ? 'EVADE CHAIN · KEEP CARVING'
+              : tb
+                ? tb.label
+                : 'SLOPE MOMENTUM BOOST',
+        tone: isPrimed ? 'orange' : car.trimChain >= 3 ? 'purple' : car.trimChain >= 2 ? 'gold' : 'cyan',
+      });
     }
   }
 
@@ -4098,6 +4482,7 @@ export class HyperDriftEngine {
     car.isDrifting = false;
     car.wasOnRamp = false;
     car.airSpinDeg = 0;
+    car.airSpinAwarded = false;
     const speedRatio = THREE.MathUtils.clamp(car.velS / 65, 0, 1.5);
     const boostPop = car.hyperSnapTimer > 0 ? 4.8 : car.boostTimer > 0 ? 3.2 : 0;
     car.velY = Math.max(car.velY, 3.2 + speedRatio * 6.8 + boostPop);
@@ -4153,6 +4538,7 @@ export class HyperDriftEngine {
         totalEarned: this.raceCoins,
       };
       this.sound.playWipeout();
+      this.sound.setRainAmbient(false);
       this.shakeIntensity = 0.55;
       this.phase = 'wipeout';
       this.emitHud();
@@ -4441,6 +4827,16 @@ export class HyperDriftEngine {
       if (car.isPlayer || Math.abs(car.totalS - this.player.totalS) < 120) {
         car.visual.updateCosmetics(dt, t);
       }
+      const isGlidingNow =
+        car.skyFloating ||
+        (car.airborne && (car.airTime > 0.22 || car.velY > 3.8 || car.heightAboveRoad > 1.8));
+      car.visual.updateGlider(
+        isGlidingNow,
+        car.bodyRoll,
+        car.skyFloating ? car.skyFloatLift : 0.45,
+        dt,
+        t,
+      );
 
       // Exhaust flames (purple for HYPER-SNAP, cyan aero-hover during Sky-Float, electric blue/orange for boost & ready charge!)
       const showFlames = car.skyFloating || car.hyperSnapTimer > 0 || car.boostTimer > 0 || car.driftCharged || car.driftCharge > 0.72;
@@ -4578,14 +4974,34 @@ export class HyperDriftEngine {
           this.effects.spawnSmoke(this._tmpV1.x, this._tmpV1.y, this._tmpV1.z, 0.64, 'spray');
           this.effects.spawnSmoke(this._tmpV2.x, this._tmpV2.y, this._tmpV2.z, 0.64, 'spray');
         }
-      } else if (car.skyFloating && car.isPlayer) {
+      } else if ((car.skyFloating || (car.airborne && car.airTime > 0.22)) && car.isPlayer) {
         car.smokeTimer += dt;
         const maxFx = this.save.graphics.particles === 'max';
-        if (car.smokeTimer >= (maxFx ? 0.03 : 0.058)) {
+        if (car.smokeTimer >= (maxFx ? 0.028 : 0.052)) {
           car.smokeTimer = 0;
-          this._tmpV1.set(0, -0.15, -1.8).applyQuaternion(car.visual.root.quaternion).add(pos);
-          const tint = car.hyperSnapTimer > 0 ? 'purple' : car.skyFloatLift >= 0.88 ? 'gold' : car.skyFloatLift < 0.48 ? 'orange' : 'blue';
-          this.effects.spawnSmoke(this._tmpV1.x, this._tmpV1.y, this._tmpV1.z, 1.05, tint);
+          const tint = car.hyperSnapTimer > 0
+            ? 'purple'
+            : car.skyFloating
+              ? car.skyFloatLift >= 0.88
+                ? 'gold'
+                : car.skyFloatLift < 0.48
+                  ? 'orange'
+                  : 'blue'
+              : 'white';
+          // Twin aerodynamic glider wingtip contrails
+          this._tmpV1.set(-2.35, 1.65, -0.45).applyQuaternion(car.visual.root.quaternion).add(pos);
+          this._tmpV2.set(2.35, 1.65, -0.45).applyQuaternion(car.visual.root.quaternion).add(pos);
+          this.effects.spawnSmoke(this._tmpV1.x, this._tmpV1.y, this._tmpV1.z, 0.84, tint);
+          this.effects.spawnSmoke(this._tmpV2.x, this._tmpV2.y, this._tmpV2.z, 0.84, tint);
+          if (car.skyFloating && Math.abs(car.lateral) > sm.halfWidth + 32) {
+            this.effects.spawnBurst(
+              (this._tmpV1.x + this._tmpV2.x) * 0.5,
+              this._tmpV1.y,
+              (this._tmpV1.z + this._tmpV2.z) * 0.5,
+              2,
+              0x67e8f9,
+            );
+          }
         }
       } else if ((car.boostTimer > 0 || car.hyperSnapTimer > 0) && car.isPlayer) {
         car.smokeTimer += dt;
@@ -4827,6 +5243,17 @@ export class HyperDriftEngine {
       airSpinDeg: Math.round(this.player.airSpinDeg),
       skyFloating: this.player.skyFloating,
       skyFloatLift: this.player.skyFloatLift,
+      trimChain: this.player.trimChain,
+      trimBoostActive: this.player.trimBoostTimer > 0,
+      trimPrimeActive: this.player.trimPrimeTimer > 0,
+      airThrottle:
+        this.phase === 'racing' && (this.player.airborne || this.player.skyFloating)
+          ? (this.handbrakeTouch || this.handbrakeKey || this.keysDown)
+            ? -1
+            : (this.airGasTouch || this.keysUp)
+              ? 1
+              : 0
+          : 0,
       tiltDeg: Math.round((this.player.bodyRoll * 180) / Math.PI * 1.8),
       gear,
       rpmRatio,
